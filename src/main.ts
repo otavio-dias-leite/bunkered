@@ -793,3 +793,53 @@ function gameLoop(now: number): void {
 }
 
 requestAnimationFrame(gameLoop);
+
+
+// Central de instalação: PWA no navegador e links para os pacotes nativos.
+const downloadModal = document.getElementById('download-modal') as HTMLElement;
+const btnDownload = document.getElementById('btn-download') as HTMLButtonElement;
+const btnDownloadClose = document.getElementById('btn-download-close') as HTMLButtonElement;
+const btnInstallWeb = document.getElementById('btn-install-web') as HTMLButtonElement;
+const installHelp = document.getElementById('install-help') as HTMLParagraphElement;
+let deferredInstallPrompt: BeforeInstallPromptEvent | null = null;
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+}
+
+btnDownload.addEventListener('click', () => downloadModal.classList.remove('hidden'));
+btnDownloadClose.addEventListener('click', () => downloadModal.classList.add('hidden'));
+downloadModal.addEventListener('click', (event) => {
+  if (event.target === downloadModal) downloadModal.classList.add('hidden');
+});
+
+window.addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault();
+  deferredInstallPrompt = event as BeforeInstallPromptEvent;
+});
+
+btnInstallWeb.addEventListener('click', async () => {
+  if (deferredInstallPrompt) {
+    await deferredInstallPrompt.prompt();
+    const choice = await deferredInstallPrompt.userChoice;
+    installHelp.textContent = choice.outcome === 'accepted'
+      ? 'Instalação iniciada pelo navegador.'
+      : 'Instalação cancelada. Você pode tentar novamente pelo menu do navegador.';
+    deferredInstallPrompt = null;
+    return;
+  }
+
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  installHelp.textContent = isIOS
+    ? 'No Safari: toque em Compartilhar e depois em Adicionar à Tela de Início.'
+    : 'No Chrome ou Edge: abra o menu do navegador e escolha Instalar aplicativo ou Criar atalho.';
+});
+
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch((error: unknown) => {
+      console.warn('Não foi possível registrar o modo instalável:', error);
+    });
+  });
+}
