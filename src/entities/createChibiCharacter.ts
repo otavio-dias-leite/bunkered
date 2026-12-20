@@ -1,0 +1,750 @@
+import * as THREE from 'three';
+import {
+  addSmoothCartoonOutline,
+  createMappedRoundedBox,
+  loadArtTexture,
+  type BoxFaceUVs,
+  type UVRect,
+} from '../render/textureAtlas';
+import { createWeaponMesh, type WeaponId, type WeaponModel } from './weapons';
+import { applyPlanetCurvature } from '../world/planetCurvature';
+
+export interface ChibiCharacter {
+  root: THREE.Group;
+  leftArm: THREE.Group;
+  rightArm: THREE.Group;
+  leftLeg: THREE.Group;
+  rightLeg: THREE.Group;
+  headGroup: THREE.Group;
+  setBodyVisible: (visible: boolean) => void;
+  setWeapon: (id: WeaponId) => void;
+  setJacketEquipped: (equipped: boolean) => void;
+  setHairEquipped: (equipped: boolean) => void;
+  setHatEquipped: (equipped: boolean) => void;
+  setAiming: (aiming: boolean) => void;
+  setAimPitch: (pitch: number) => void;
+  setLookTwist: (twistYaw: number) => void;
+  setClimbing: (climbing: boolean) => void;
+  setCrouching: (crouching: boolean) => void;
+  triggerRecoil: (amount: number) => void;
+  getMuzzleWorldPosition: (out: THREE.Vector3) => THREE.Vector3;
+  getMuzzleWorldDirection: (out: THREE.Vector3) => THREE.Vector3;
+  updateAnimation: (time: number, speedRatio: number, isGrounded: boolean, dt: number) => void;
+}
+
+export interface ChibiOptions {
+  variant: 'player' | 'npc' | 'civilian';
+  initialWeapon?: WeaponId;
+}
+
+const ATLAS_SIZE = 1024;
+
+function cell(col: number, row: number): UVRect {
+  return { x: col * 128, y: row * 128, w: 128, h: 128 };
+}
+
+function rowFaces(row: number): BoxFaceUVs {
+  return {
+    pz: cell(0, row),
+    nz: cell(1, row),
+    px: cell(2, row),
+    nx: cell(3, row),
+    py: cell(4, row),
+    ny: cell(5, row),
+  };
+}
+
+function uniformFaces(rect: UVRect): BoxFaceUVs {
+  return { px: rect, nx: rect, py: rect, ny: rect, pz: rect, nz: rect };
+}
+
+function enableShadows(obj: THREE.Object3D): void {
+  obj.traverse((child) => {
+    if (child instanceof THREE.Mesh && child.material instanceof THREE.MeshStandardMaterial) {
+      child.castShadow = true;
+      child.receiveShadow = true;
+    }
+  });
+}
+
+// Proporção "Chibi de 3 Bolas" (3 cabeças de altura ~ 1.62m):
+// - Bola 1 (Pernas + Botas): 0.00m .. 0.54m (0.54m)
+// - Bola 2 (Tronco + Cinto): 0.54m .. 1.06m (0.52m)
+// - Bola 3 (Cabeça + Cabelo): 1.06m .. 1.62m (0.56m)
+const HEAD_BASE_Y = 1.35;
+
+export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
+  const isNpc = options.variant === 'npc';
+  const isCivilian = options.variant === 'civilian';
+  const root = new THREE.Group();
+
+  const atlasUrl = isNpc
+    ? '/textures/npc_police.png'
+    : isCivilian
+      ? '/textures/npc_man.png'
+      : '/textures/player_skin.png';
+  const atlasTex = loadArtTexture(atlasUrl);
+  const mat = new THREE.MeshStandardMaterial({
+    map: atlasTex,
+    roughness: 0.72,
+    metalness: 0.05,
+  });
+  applyPlanetCurvature(mat);
+
+  // Pivô da parte superior (cintura y = 0.54) para inclinar torso + cabeça + braços ao mirar
+  const upperBody = new THREE.Group();
+  upperBody.position.y = 0.54;
+  root.add(upperBody);
+
+  // === BOLA 3: CABEÇA PROPORCIONAL (relativa ao upperBody) ===
+  const headGroup = new THREE.Group();
+  headGroup.position.y = HEAD_BASE_Y - 0.54;
+
+  const headCube = new THREE.Mesh(
+    createMappedRoundedBox(0.62, 0.54, 0.58, 0.065, ATLAS_SIZE, ATLAS_SIZE, {
+      pz: cell(0, 0),
+      px: cell(1, 0),
+      nx: cell(2, 0),
+      nz: cell(3, 0),
+      py: cell(4, 0),
+      ny: cell(5, 0),
+    }),
+    mat,
+  );
+  addSmoothCartoonOutline(headCube, 0.021);
+  headGroup.add(headCube);
+
+  const leftEar = new THREE.Mesh(
+    createMappedRoundedBox(
+      0.08,
+      0.16,
+      0.11,
+      0.03,
+      ATLAS_SIZE,
+      ATLAS_SIZE,
+      uniformFaces(cell(6, 0)),
+    ),
+    mat,
+  );
+  leftEar.position.set(0.32, -0.04, 0.01);
+  addSmoothCartoonOutline(leftEar, 0.013);
+
+  const rightEar = new THREE.Mesh(
+    createMappedRoundedBox(
+      0.08,
+      0.16,
+      0.11,
+      0.03,
+      ATLAS_SIZE,
+      ATLAS_SIZE,
+      uniformFaces(cell(7, 0)),
+    ),
+    mat,
+  );
+  rightEar.position.set(-0.32, -0.04, 0.01);
+  addSmoothCartoonOutline(rightEar, 0.013);
+  headGroup.add(leftEar, rightEar);
+
+  // Acessórios externos de cabeça (Cabelo e Chapéu/Boné)
+  const hairGroup = new THREE.Group();
+  const hatGroup = new THREE.Group();
+  headGroup.add(hairGroup, hatGroup);
+
+  const hairTop = new THREE.Mesh(
+    createMappedRoundedBox(
+      0.66,
+      0.14,
+      0.62,
+      0.05,
+      ATLAS_SIZE,
+      ATLAS_SIZE,
+      uniformFaces(cell(0, 7)),
+    ),
+    mat,
+  );
+  hairTop.position.set(0, 0.26, -0.01);
+  addSmoothCartoonOutline(hairTop, 0.018);
+
+  const hairBackCrown = new THREE.Mesh(
+    createMappedRoundedBox(
+      0.65,
+      0.34,
+      0.14,
+      0.045,
+      ATLAS_SIZE,
+      ATLAS_SIZE,
+      uniformFaces(cell(1, 7)),
+    ),
+    mat,
+  );
+  hairBackCrown.position.set(0, 0.08, -0.27);
+  addSmoothCartoonOutline(hairBackCrown, 0.016);
+
+  const tuftGeo = createMappedRoundedBox(
+    0.24,
+    0.13,
+    0.24,
+    0.045,
+    ATLAS_SIZE,
+    ATLAS_SIZE,
+    uniformFaces(cell(0, 7)),
+  );
+  const tuft1 = new THREE.Mesh(tuftGeo, mat);
+  tuft1.position.set(-0.12, 0.34, 0.06);
+  tuft1.rotation.z = 0.18;
+  addSmoothCartoonOutline(tuft1, 0.014);
+
+  const tuft2 = new THREE.Mesh(tuftGeo, mat);
+  tuft2.scale.set(0.85, 0.85, 0.85);
+  tuft2.position.set(0.14, 0.33, -0.04);
+  tuft2.rotation.z = -0.16;
+  addSmoothCartoonOutline(tuft2, 0.014);
+  hairGroup.add(hairTop, hairBackCrown, tuft1, tuft2);
+
+  // Chapéu / Boné externo 3D
+  const capCrown = new THREE.Mesh(
+    createMappedRoundedBox(0.68, 0.19, 0.64, 0.05, ATLAS_SIZE, ATLAS_SIZE, rowFaces(6)),
+    mat,
+  );
+  capCrown.position.set(0, 0.27, -0.01);
+  addSmoothCartoonOutline(capCrown, 0.018);
+
+  const capVisor = new THREE.Mesh(
+    createMappedRoundedBox(
+      0.58,
+      0.065,
+      0.22,
+      0.026,
+      ATLAS_SIZE,
+      ATLAS_SIZE,
+      uniformFaces(cell(2, 7)),
+    ),
+    mat,
+  );
+  capVisor.position.set(0, 0.19, 0.34);
+  addSmoothCartoonOutline(capVisor, 0.014);
+
+  const capBadge = new THREE.Mesh(
+    createMappedRoundedBox(
+      0.13,
+      0.13,
+      0.05,
+      0.018,
+      ATLAS_SIZE,
+      ATLAS_SIZE,
+      uniformFaces(cell(3, 7)),
+    ),
+    mat,
+  );
+  capBadge.position.set(0, 0.29, 0.33);
+  addSmoothCartoonOutline(capBadge, 0.01);
+  hatGroup.add(capCrown, capVisor, capBadge);
+
+  hairGroup.visible = !isNpc;
+  hatGroup.visible = isNpc;
+
+  upperBody.add(headGroup);
+
+  // === BOLA 2: TRONCO + ROUPAS 3D EM PARTES (Jaqueta/Colete, Cinto, Fivela, Mochila) ===
+  const torso = new THREE.Mesh(
+    createMappedRoundedBox(0.46, 0.5, 0.27, 0.05, ATLAS_SIZE, ATLAS_SIZE, rowFaces(1)),
+    mat,
+  );
+  torso.position.y = 0.8 - 0.54;
+  addSmoothCartoonOutline(torso, 0.018);
+  upperBody.add(torso);
+
+  const jacketParts: THREE.Object3D[] = [];
+
+  if (isNpc) {
+    // Colete/Jaqueta tática 3D em tecido uniforme (5,7) sobre a camisa azul base
+    const vest3D = new THREE.Mesh(
+      createMappedRoundedBox(0.51, 0.36, 0.32, 0.04, ATLAS_SIZE, ATLAS_SIZE, uniformFaces(cell(5, 7))),
+      mat,
+    );
+    vest3D.position.set(0, 0.82 - 0.54, 0);
+    addSmoothCartoonOutline(vest3D, 0.016);
+
+    const belt3D = new THREE.Mesh(
+      createMappedRoundedBox(0.5, 0.09, 0.31, 0.025, ATLAS_SIZE, ATLAS_SIZE, uniformFaces(cell(5, 1))),
+      mat,
+    );
+    belt3D.position.set(0, 0.59 - 0.54, 0);
+    addSmoothCartoonOutline(belt3D, 0.013);
+
+    const badge3D = new THREE.Mesh(
+      createMappedRoundedBox(0.08, 0.09, 0.04, 0.015, ATLAS_SIZE, ATLAS_SIZE, uniformFaces(cell(3, 7))),
+      mat,
+    );
+    badge3D.position.set(0.13, 0.88 - 0.54, 0.16);
+    upperBody.add(vest3D, belt3D, badge3D);
+  } else if (!isCivilian) {
+    // Jaqueta vermelha 3D maior que a regata (cobre ombros, laterais e desce até o cinto)
+    const jacketLeft = new THREE.Mesh(
+      createMappedRoundedBox(0.19, 0.52, 0.085, 0.03, ATLAS_SIZE, ATLAS_SIZE, uniformFaces(cell(5, 7))),
+      mat,
+    );
+    jacketLeft.position.set(0.17, 0.8 - 0.54, 0.135);
+    addSmoothCartoonOutline(jacketLeft, 0.014);
+
+    const jacketRight = new THREE.Mesh(
+      createMappedRoundedBox(0.19, 0.52, 0.085, 0.03, ATLAS_SIZE, ATLAS_SIZE, uniformFaces(cell(5, 7))),
+      mat,
+    );
+    jacketRight.position.set(-0.17, 0.8 - 0.54, 0.135);
+    addSmoothCartoonOutline(jacketRight, 0.014);
+
+    const jacketBack = new THREE.Mesh(
+      createMappedRoundedBox(0.54, 0.52, 0.08, 0.03, ATLAS_SIZE, ATLAS_SIZE, uniformFaces(cell(5, 7))),
+      mat,
+    );
+    jacketBack.position.set(0, 0.8 - 0.54, -0.14);
+    addSmoothCartoonOutline(jacketBack, 0.014);
+
+    // Painéis laterais da jaqueta fechando os lados (+X e -X) sem vãos
+    const jacketSideLeft = new THREE.Mesh(
+      createMappedRoundedBox(0.065, 0.52, 0.29, 0.025, ATLAS_SIZE, ATLAS_SIZE, uniformFaces(cell(5, 7))),
+      mat,
+    );
+    jacketSideLeft.position.set(0.24, 0.8 - 0.54, 0);
+    addSmoothCartoonOutline(jacketSideLeft, 0.014);
+
+    const jacketSideRight = new THREE.Mesh(
+      createMappedRoundedBox(0.065, 0.52, 0.29, 0.025, ATLAS_SIZE, ATLAS_SIZE, uniformFaces(cell(5, 7))),
+      mat,
+    );
+    jacketSideRight.position.set(-0.24, 0.8 - 0.54, 0);
+    addSmoothCartoonOutline(jacketSideRight, 0.014);
+
+    jacketParts.push(jacketLeft, jacketRight, jacketBack, jacketSideLeft, jacketSideRight);
+
+    // Cinto 3D + fivela prateada 3D
+    const belt3D = new THREE.Mesh(
+      createMappedRoundedBox(0.5, 0.09, 0.31, 0.025, ATLAS_SIZE, ATLAS_SIZE, uniformFaces(cell(4, 7))),
+      mat,
+    );
+    belt3D.position.set(0, 0.59 - 0.54, 0);
+    addSmoothCartoonOutline(belt3D, 0.013);
+
+    const buckle3D = new THREE.Mesh(
+      createMappedRoundedBox(0.1, 0.08, 0.04, 0.015, ATLAS_SIZE, ATLAS_SIZE, uniformFaces(cell(3, 7))),
+      mat,
+    );
+    buckle3D.position.set(0, 0.59 - 0.54, 0.16);
+
+    // Mochila cáqui-oliva com bolso externo saliente
+    const backpack = new THREE.Mesh(
+      createMappedRoundedBox(0.4, 0.44, 0.19, 0.045, ATLAS_SIZE, ATLAS_SIZE, rowFaces(6)),
+      mat,
+    );
+    backpack.position.set(0, 0.83 - 0.54, -0.23);
+    addSmoothCartoonOutline(backpack, 0.018);
+
+    const packPocket = new THREE.Mesh(
+      createMappedRoundedBox(0.31, 0.22, 0.07, 0.03, ATLAS_SIZE, ATLAS_SIZE, rowFaces(6)),
+      mat,
+    );
+    packPocket.position.set(0, 0.74 - 0.54, -0.34);
+    addSmoothCartoonOutline(packPocket, 0.014);
+
+    // Pochetes laterais do cinto
+    const pouchGeo = createMappedRoundedBox(
+      0.11,
+      0.14,
+      0.13,
+      0.03,
+      ATLAS_SIZE,
+      ATLAS_SIZE,
+      uniformFaces(cell(4, 7)),
+    );
+    const leftPouch = new THREE.Mesh(pouchGeo, mat);
+    leftPouch.position.set(0.26, 0.6 - 0.54, 0.04);
+    addSmoothCartoonOutline(leftPouch, 0.013);
+
+    const rightPouch = new THREE.Mesh(pouchGeo, mat);
+    rightPouch.position.set(-0.26, 0.6 - 0.54, 0.04);
+    addSmoothCartoonOutline(rightPouch, 0.013);
+
+    upperBody.add(
+      jacketLeft,
+      jacketRight,
+      jacketBack,
+      jacketSideLeft,
+      jacketSideRight,
+      belt3D,
+      buckle3D,
+      backpack,
+      packPocket,
+      leftPouch,
+      rightPouch,
+    );
+  }
+
+  // === BRAÇOS EM PARTES (Manga 3D + Antebraço/Luva 3D) ===
+  const leftArm = new THREE.Group();
+  leftArm.position.set(0.34, 0.99 - 0.54, 0);
+  if (!isCivilian) {
+    const leftSleeve3D = new THREE.Mesh(
+      createMappedRoundedBox(
+        0.215,
+        0.27,
+        0.215,
+        0.045,
+        ATLAS_SIZE,
+        ATLAS_SIZE,
+        uniformFaces(cell(5, 7)),
+      ),
+      mat,
+    );
+    leftSleeve3D.position.y = -0.11;
+    addSmoothCartoonOutline(leftSleeve3D, 0.014);
+    leftArm.add(leftSleeve3D);
+    if (!isNpc) {
+      const leftCuff3D = new THREE.Mesh(
+        createMappedRoundedBox(0.185, 0.06, 0.185, 0.02, ATLAS_SIZE, ATLAS_SIZE, uniformFaces(cell(5, 1))),
+        mat,
+      );
+      leftCuff3D.position.y = -0.25;
+      addSmoothCartoonOutline(leftCuff3D, 0.012);
+      leftArm.add(leftCuff3D);
+      jacketParts.push(leftSleeve3D, leftCuff3D);
+    }
+  }
+  const leftArmMesh = new THREE.Mesh(
+    createMappedRoundedBox(0.16, 0.44, 0.16, 0.045, ATLAS_SIZE, ATLAS_SIZE, rowFaces(3)),
+    mat,
+  );
+  leftArmMesh.position.y = -0.2;
+  addSmoothCartoonOutline(leftArmMesh, 0.014);
+  leftArm.add(leftArmMesh);
+  upperBody.add(leftArm);
+
+  const rightArm = new THREE.Group();
+  rightArm.position.set(-0.34, 0.99 - 0.54, 0);
+  if (!isCivilian) {
+    const rightSleeve3D = new THREE.Mesh(
+      createMappedRoundedBox(
+        0.215,
+        0.27,
+        0.215,
+        0.045,
+        ATLAS_SIZE,
+        ATLAS_SIZE,
+        uniformFaces(cell(5, 7)),
+      ),
+      mat,
+    );
+    rightSleeve3D.position.y = -0.11;
+    addSmoothCartoonOutline(rightSleeve3D, 0.014);
+    rightArm.add(rightSleeve3D);
+    if (!isNpc) {
+      const rightCuff3D = new THREE.Mesh(
+        createMappedRoundedBox(0.185, 0.06, 0.185, 0.02, ATLAS_SIZE, ATLAS_SIZE, uniformFaces(cell(5, 1))),
+        mat,
+      );
+      rightCuff3D.position.y = -0.25;
+      addSmoothCartoonOutline(rightCuff3D, 0.012);
+      rightArm.add(rightCuff3D);
+      jacketParts.push(rightSleeve3D, rightCuff3D);
+    }
+  }
+  const rightArmMesh = new THREE.Mesh(
+    createMappedRoundedBox(0.16, 0.44, 0.16, 0.045, ATLAS_SIZE, ATLAS_SIZE, rowFaces(2)),
+    mat,
+  );
+  rightArmMesh.position.y = -0.2;
+  addSmoothCartoonOutline(rightArmMesh, 0.014);
+  rightArm.add(rightArmMesh);
+
+  const handMount = new THREE.Group();
+  handMount.position.set(0, -0.39, 0.08);
+  handMount.rotation.x = Math.PI / 2 - 0.15;
+  rightArm.add(handMount);
+
+  let currentWeapon: WeaponModel | null = null;
+  let recoilOffset = 0;
+  let isAiming = false;
+  let aimBlend = 0;
+  let aimPitch = 0;
+  let lookTwist = 0;
+  let isClimbing = false;
+  let isCrouching = false;
+  let wasGrounded = true;
+  let jumpVariant = 0;
+  let fireVariant = 0;
+  let moveVariant = 0;
+  let moveVariantTimer = 0;
+
+  const setAiming = (aiming: boolean): void => {
+    isAiming = aiming;
+  };
+
+  const setAimPitch = (pitch: number): void => {
+    aimPitch = pitch;
+  };
+
+  const setLookTwist = (twistYaw: number): void => {
+    lookTwist = twistYaw;
+  };
+
+  const setClimbing = (climbing: boolean): void => {
+    isClimbing = climbing;
+  };
+
+  const setCrouching = (crouching: boolean): void => {
+    isCrouching = crouching;
+  };
+
+  const setWeapon = (id: WeaponId): void => {
+    if (currentWeapon) {
+      handMount.remove(currentWeapon.group);
+    }
+    currentWeapon = createWeaponMesh(id);
+    handMount.add(currentWeapon.group);
+    rightArm.rotation.x = -1.25;
+  };
+
+  if (options.initialWeapon) {
+    setWeapon(options.initialWeapon);
+  }
+
+  upperBody.add(rightArm);
+
+  // === BOLA 1: PERNAS + BOTAS (0.54m altura) ===
+  const pantGeo = createMappedRoundedBox(0.2, 0.34, 0.22, 0.042, ATLAS_SIZE, ATLAS_SIZE, rowFaces(4));
+  const bootGeo = createMappedRoundedBox(0.215, 0.21, 0.28, 0.045, ATLAS_SIZE, ATLAS_SIZE, rowFaces(5));
+
+  const leftLeg = new THREE.Group();
+  leftLeg.position.set(0.125, 0.54, 0);
+  const leftPant = new THREE.Mesh(pantGeo, mat);
+  leftPant.position.y = -0.17;
+  addSmoothCartoonOutline(leftPant, 0.015);
+  const leftBoot = new THREE.Mesh(bootGeo, mat);
+  leftBoot.position.set(0, -0.435, 0.025);
+  addSmoothCartoonOutline(leftBoot, 0.015);
+  leftLeg.add(leftPant, leftBoot);
+  root.add(leftLeg);
+
+  const rightLeg = new THREE.Group();
+  rightLeg.position.set(-0.125, 0.54, 0);
+  const rightPant = new THREE.Mesh(pantGeo, mat);
+  rightPant.position.y = -0.17;
+  addSmoothCartoonOutline(rightPant, 0.015);
+  const rightBoot = new THREE.Mesh(bootGeo, mat);
+  rightBoot.position.set(0, -0.435, 0.025);
+  addSmoothCartoonOutline(rightBoot, 0.015);
+  rightLeg.add(rightPant, rightBoot);
+  root.add(rightLeg);
+
+  enableShadows(root);
+
+  const setBodyVisible = (visible: boolean): void => {
+    root.visible = visible;
+  };
+
+  const setJacketEquipped = (equipped: boolean): void => {
+    for (const part of jacketParts) {
+      part.visible = equipped;
+    }
+  };
+
+  const setHairEquipped = (equipped: boolean): void => {
+    hairGroup.visible = equipped;
+    if (equipped) hatGroup.visible = false;
+  };
+
+  const setHatEquipped = (equipped: boolean): void => {
+    hatGroup.visible = equipped;
+    hairGroup.visible = !equipped;
+  };
+
+  const triggerRecoil = (amount: number): void => {
+    recoilOffset = Math.min(0.65, recoilOffset + amount * 2.2);
+    fireVariant = Math.floor(Math.random() * 10);
+  };
+
+  const getMuzzleWorldPosition = (out: THREE.Vector3): THREE.Vector3 => {
+    root.updateWorldMatrix(true, true);
+    if (currentWeapon) {
+      return currentWeapon.muzzleAnchor.getWorldPosition(out);
+    }
+    return rightArm.getWorldPosition(out);
+  };
+
+  const getMuzzleWorldDirection = (out: THREE.Vector3): THREE.Vector3 => {
+    root.updateWorldMatrix(true, true);
+    if (currentWeapon) {
+      return currentWeapon.muzzleAnchor.getWorldDirection(out).normalize();
+    }
+    return root.getWorldDirection(out).normalize();
+  };
+
+  const updateAnimation = (
+    time: number,
+    speedRatio: number,
+    isGrounded: boolean,
+    dt: number,
+  ): void => {
+    recoilOffset = THREE.MathUtils.lerp(recoilOffset, 0, 1 - Math.exp(-16 * dt));
+    aimBlend = THREE.MathUtils.lerp(aimBlend, isAiming ? 1 : 0, 1 - Math.exp(-14 * dt));
+    const smoothK = 1 - Math.exp(-14 * dt);
+    const hasWeapon = currentWeapon !== null;
+
+    if (wasGrounded && !isGrounded) {
+      jumpVariant = Math.floor(Math.random() * 10);
+    }
+    wasGrounded = isGrounded;
+
+    moveVariantTimer += dt;
+    if (moveVariantTimer > 3.5) {
+      moveVariantTimer = 0;
+      moveVariant = Math.floor(Math.random() * 10);
+    }
+
+    const fireKickZ =
+      recoilOffset * ((fireVariant % 2 === 0 ? 1 : -1) * (0.12 + (fireVariant % 5) * 0.03));
+    const fireKickX = recoilOffset * (0.08 + (fireVariant % 3) * 0.04);
+
+    // Inclinação do torso dentro de limite humano acompanhando a mira + leve inclinação ao correr
+    const runLean = speedRatio > 1.2 ? 0.12 : speedRatio > 0.05 ? 0.04 : 0;
+    const clampedTorsoPitch = THREE.MathUtils.clamp(-aimPitch * 0.8, -0.58, 0.68);
+    upperBody.rotation.x = THREE.MathUtils.lerp(
+      upperBody.rotation.x,
+      (hasWeapon ? clampedTorsoPitch + runLean * (1 - aimBlend) : runLean) - fireKickX,
+      smoothK,
+    );
+
+    const remainingPitch = aimPitch + clampedTorsoPitch;
+    const baseArmX = THREE.MathUtils.lerp(
+      -1.25 - remainingPitch * 0.5,
+      -1.57 - remainingPitch * 0.35,
+      aimBlend,
+    );
+    headGroup.rotation.x = THREE.MathUtils.lerp(
+      headGroup.rotation.x,
+      hasWeapon ? -remainingPitch * 0.35 : 0,
+      0.22,
+    );
+
+    const headLocalBaseY = HEAD_BASE_Y - 0.54;
+
+    // Torção natural do torso e cabeça ao olhar para os lados / trás na 3ª pessoa
+    const absTwist = Math.abs(lookTwist);
+    const twistActive = absTwist > 0.35 ? THREE.MathUtils.clamp(lookTwist, -1.6, 1.6) : 0;
+    const torsoTwist = THREE.MathUtils.clamp(twistActive * 0.28, -0.42, 0.42);
+    const headTwist = THREE.MathUtils.clamp(twistActive * 0.38, -0.55, 0.55);
+    upperBody.rotation.y = THREE.MathUtils.lerp(upperBody.rotation.y, torsoTwist, 0.14);
+    headGroup.rotation.y = THREE.MathUtils.lerp(headGroup.rotation.y, headTwist, 0.18);
+
+    if (isClimbing) {
+      const climbCycle = Math.sin(time * 18);
+      upperBody.rotation.x = THREE.MathUtils.lerp(upperBody.rotation.x, 0.22, smoothK);
+      leftArm.rotation.x = THREE.MathUtils.lerp(leftArm.rotation.x, -1.7 + climbCycle * 0.55, smoothK);
+      rightArm.rotation.x = THREE.MathUtils.lerp(
+        rightArm.rotation.x,
+        hasWeapon ? baseArmX - recoilOffset : -1.7 - climbCycle * 0.55,
+        smoothK,
+      );
+      leftLeg.rotation.x = THREE.MathUtils.lerp(leftLeg.rotation.x, 0.65 - climbCycle * 0.45, smoothK);
+      rightLeg.rotation.x = THREE.MathUtils.lerp(rightLeg.rotation.x, 0.65 + climbCycle * 0.45, smoothK);
+      return;
+    }
+
+    if (!isGrounded) {
+      const jL = [0.48, 0.78, -0.25, 0.35, 0.55, 0.62, 0.22, 0.7, -0.4, 0.5][jumpVariant];
+      const jR = [-0.35, -0.22, 0.78, 0.35, -0.45, 0.18, 0.22, -0.5, 0.65, -0.4][jumpVariant];
+      const jArmL = [-0.48, -0.85, -0.3, -1.1, -0.6, -0.4, -0.75, -1.25, -0.5, -0.35][jumpVariant];
+      const jTiltZ = [0, 0.08, -0.08, 0, 0.14, -0.12, 0, 0.06, -0.06, 0][jumpVariant];
+
+      upperBody.position.y = THREE.MathUtils.lerp(upperBody.position.y, 0.54, smoothK);
+      upperBody.rotation.z = THREE.MathUtils.lerp(upperBody.rotation.z, jTiltZ + fireKickZ, smoothK);
+      headGroup.position.y = THREE.MathUtils.lerp(headGroup.position.y, headLocalBaseY + 0.02, smoothK);
+      leftLeg.rotation.x = THREE.MathUtils.lerp(leftLeg.rotation.x, jL, smoothK);
+      rightLeg.rotation.x = THREE.MathUtils.lerp(rightLeg.rotation.x, jR, smoothK);
+      leftArm.rotation.x = THREE.MathUtils.lerp(
+        leftArm.rotation.x,
+        isAiming ? -0.85 : jArmL,
+        smoothK,
+      );
+      leftArm.rotation.y = THREE.MathUtils.lerp(leftArm.rotation.y, isAiming ? -0.42 : 0, smoothK);
+      if (hasWeapon) {
+        rightArm.rotation.x = THREE.MathUtils.lerp(rightArm.rotation.x, baseArmX - recoilOffset, smoothK);
+      } else {
+        rightArm.rotation.x = THREE.MathUtils.lerp(rightArm.rotation.x, jArmL, smoothK);
+      }
+      return;
+    }
+
+    if (speedRatio < 0.05) {
+      const breathFreq = 2.1 + (moveVariant % 4) * 0.25;
+      const breath = Math.sin(time * breathFreq) * 0.012;
+      const crouchY = isCrouching ? 0.36 : 0.54 + breath * 0.6;
+      upperBody.position.y = THREE.MathUtils.lerp(upperBody.position.y, crouchY, smoothK);
+      upperBody.rotation.z = THREE.MathUtils.lerp(upperBody.rotation.z, fireKickZ, smoothK);
+      headGroup.position.y = THREE.MathUtils.lerp(headGroup.position.y, headLocalBaseY + breath, smoothK);
+      leftLeg.rotation.x = THREE.MathUtils.lerp(leftLeg.rotation.x, isCrouching ? -0.55 : 0, smoothK);
+      rightLeg.rotation.x = THREE.MathUtils.lerp(rightLeg.rotation.x, isCrouching ? 0.55 : 0, smoothK);
+      leftArm.rotation.x = THREE.MathUtils.lerp(leftArm.rotation.x, -0.85 * aimBlend, smoothK);
+      leftArm.rotation.y = THREE.MathUtils.lerp(leftArm.rotation.y, -0.42 * aimBlend, smoothK);
+      if (!hasWeapon) {
+        rightArm.rotation.x = THREE.MathUtils.lerp(rightArm.rotation.x, 0, smoothK);
+      } else {
+        rightArm.rotation.x = THREE.MathUtils.lerp(
+          rightArm.rotation.x,
+          baseArmX + breath * (1 - aimBlend * 0.7) - recoilOffset,
+          smoothK,
+        );
+      }
+      return;
+    }
+
+    const strideScale = 0.88 + (moveVariant % 5) * 0.06;
+    const freq = speedRatio > 1.2 ? 15 : 11;
+    const swing = Math.sin(time * freq) * Math.min(0.86, 0.58 * speedRatio * strideScale);
+    const swayZ = Math.cos(time * freq) * (0.028 + (moveVariant % 3) * 0.008) * Math.min(1.2, speedRatio);
+    upperBody.position.y = THREE.MathUtils.lerp(upperBody.position.y, 0.54, smoothK);
+    upperBody.rotation.z = THREE.MathUtils.lerp(
+      upperBody.rotation.z,
+      swayZ * (1 - aimBlend * 0.7) + fireKickZ,
+      smoothK,
+    );
+    headGroup.position.y = THREE.MathUtils.lerp(headGroup.position.y, headLocalBaseY, smoothK);
+
+    leftLeg.rotation.x = THREE.MathUtils.lerp(leftLeg.rotation.x, swing, smoothK);
+    rightLeg.rotation.x = THREE.MathUtils.lerp(rightLeg.rotation.x, -swing, smoothK);
+    leftArm.rotation.x = THREE.MathUtils.lerp(leftArm.rotation.x, THREE.MathUtils.lerp(-swing * 0.78, -0.85, aimBlend), smoothK);
+    leftArm.rotation.y = THREE.MathUtils.lerp(leftArm.rotation.y, isAiming ? -0.42 : 0, smoothK);
+    if (!hasWeapon) {
+      rightArm.rotation.x = THREE.MathUtils.lerp(rightArm.rotation.x, swing * 0.78, smoothK);
+    } else {
+      rightArm.rotation.x = THREE.MathUtils.lerp(
+        rightArm.rotation.x,
+        baseArmX + swing * 0.12 * (1 - aimBlend * 0.6) - recoilOffset,
+        smoothK,
+      );
+    }
+  };
+
+  return {
+    root,
+    leftArm,
+    rightArm,
+    leftLeg,
+    rightLeg,
+    headGroup,
+    setBodyVisible,
+    setWeapon,
+    setJacketEquipped,
+    setHairEquipped,
+    setHatEquipped,
+    setAiming,
+    setAimPitch,
+    setLookTwist,
+    setClimbing,
+    setCrouching,
+    triggerRecoil,
+    getMuzzleWorldPosition,
+    getMuzzleWorldDirection,
+    updateAnimation,
+  };
+}
