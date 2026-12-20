@@ -2,14 +2,15 @@
 <html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Otv IA Game Engine</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0d1013" />
+    <meta name="description" content="OTV-IA Game Engine — experiência 3D interativa." />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/otv-icon.svg" type="image/svg+xml" />
+    <title>OTV-IA Game Engine</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Oxanium:wght@400;600;700;800&display=swap"
-      rel="stylesheet"
-    />
+    <link href="https://fonts.googleapis.com/css2?family=Oxanium:wght@400;600;700;800&display=swap" rel="stylesheet" />
   </head>
   <body>
     <div id="app">
@@ -17,12 +18,33 @@
 
       <div id="main-menu" class="menu-overlay">
         <div class="menu-card">
-          <div class="menu-badge">BUILD 0.4 // 3D HD</div>
+          <div class="menu-badge">BUILD 0.5 // MULTIPLATAFORMA</div>
           <h1 class="menu-title">OTV IA<br />GAME ENGINE</h1>
-          <p class="menu-subtitle">CHIBI SD // ESTILIZADO</p>
+          <p class="menu-subtitle">CHIBI SD // EXPERIÊNCIA 3D</p>
           <button id="btn-play" class="btn-primary" type="button">INICIAR</button>
+          <button id="btn-download" class="btn-secondary" type="button">BAIXAR APLICATIVOS</button>
+          <p class="menu-footnote">WEB · WINDOWS · ANDROID</p>
         </div>
       </div>
+
+      <section id="download-modal" class="download-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="download-title">
+        <div class="download-card">
+          <button id="btn-download-close" class="modal-close" type="button" aria-label="Fechar">×</button>
+          <div class="menu-badge">OTV-IA / DOWNLOAD CENTER</div>
+          <h2 id="download-title">Escolha sua plataforma</h2>
+          <p class="download-description">Use no navegador ou instale a versão nativa no seu dispositivo.</p>
+          <a class="download-option" href="https://github.com/otavio-dias-leite/otv-ia-game-engine/releases/latest" target="_blank" rel="noreferrer">
+            <span><strong>Windows</strong><small>Instalador para Windows 10/11 · x64</small></span><b>EXE ↗</b>
+          </a>
+          <a class="download-option" href="https://github.com/otavio-dias-leite/otv-ia-game-engine/releases/latest" target="_blank" rel="noreferrer">
+            <span><strong>Android</strong><small>Aplicativo para celulares e tablets</small></span><b>APK ↗</b>
+          </a>
+          <button id="btn-install-web" class="download-option web-install" type="button">
+            <span><strong>Instalar versão web</strong><small>Adicionar à tela inicial ou instalar pelo navegador</small></span><b>WEB ↓</b>
+          </button>
+          <p id="install-help" class="install-help" aria-live="polite">As versões nativas aparecem nesta página de releases após a publicação de uma versão.</p>
+        </div>
+      </section>
 
       <div id="hud" class="hud hidden">
         <div class="hud-top">
@@ -52,9 +74,7 @@
 
         <div id="touch-layer" class="touch-layer">
           <div id="touch-look-zone" class="touch-look-zone"></div>
-          <div id="joy-base" class="joy-base">
-            <div id="joy-stick" class="joy-stick"></div>
-          </div>
+          <div id="joy-base" class="joy-base"><div id="joy-stick" class="joy-stick"></div></div>
           <div class="touch-actions">
             <button id="tbtn-cam" class="tbtn" type="button">CAM</button>
             <button id="tbtn-aim" class="tbtn" type="button">MIRAR</button>
@@ -64,9 +84,7 @@
         </div>
 
         <div class="hud-bottom">
-          <div class="hud-controls">
-            WASD: Mover | Shift: Correr | C: Abaixar/Descer | X: Subir/Encaixar | Q: Interagir | Espaço: Pular | 1-3: Armas | V: Câmera
-          </div>
+          <div class="hud-controls">WASD: Mover | Shift: Correr | C: Abaixar/Descer | X: Subir/Encaixar | Q: Interagir | Espaço: Pular | 1-3: Armas | V: Câmera</div>
           <div id="weapon-bar" class="weapon-bar">
             <button class="weapon-slot" data-weapon="pistol" type="button">[1] PISTOLA</button>
             <button class="weapon-slot active" data-weapon="emp_carbine" type="button">[2] CARABINA EMP</button>
@@ -75,7 +93,6 @@
         </div>
       </div>
     </div>
-
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
