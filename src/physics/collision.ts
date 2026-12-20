@@ -7,6 +7,7 @@ export interface ColliderBody {
   position: THREE.Vector3;
   radius: number;
   blocks: number; // altura em blocos (1..3+)
+  mesh?: THREE.Object3D; // se informado, usa Box3 real do modelo 3D
   climbable?: boolean;
   isStatic?: boolean;
 }
@@ -31,13 +32,32 @@ export function resolvePlayerCollisions(
 ): CollisionResult {
   let supportY = 0;
   let climbToY: number | null = null;
+  const tmpBox = new THREE.Box3();
 
   for (const obs of obstacles) {
-    const obsHeight = obs.blocks * BLOCK_HEIGHT;
-    const dx = playerPos.x - obs.position.x;
-    const dz = playerPos.z - obs.position.z;
+    let obsTopY = obs.blocks * BLOCK_HEIGHT;
+    let obsMinX = obs.position.x - obs.radius;
+    let obsMaxX = obs.position.x + obs.radius;
+    let obsMinZ = obs.position.z - obs.radius;
+    let obsMaxZ = obs.position.z + obs.radius;
+
+    if (obs.mesh) {
+      tmpBox.setFromObject(obs.mesh);
+      if (!tmpBox.isEmpty()) {
+        obsMinX = tmpBox.min.x;
+        obsMaxX = tmpBox.max.x;
+        obsMinZ = tmpBox.min.z;
+        obsMaxZ = tmpBox.max.z;
+        obsTopY = tmpBox.max.y;
+      }
+    }
+
+    // Ponto mais próximo no AABB 3D real (em XZ)
+    const cx = THREE.MathUtils.clamp(playerPos.x, obsMinX, obsMaxX);
+    const cz = THREE.MathUtils.clamp(playerPos.z, obsMinZ, obsMaxZ);
+    const dx = playerPos.x - cx;
+    const dz = playerPos.z - cz;
     const dist = Math.hypot(dx, dz);
-    const minDist = playerRadius + obs.radius;
 
     // Escalada: ao pular em direção a um objeto escalável de até 3 blocos
     if (
@@ -45,48 +65,53 @@ export function resolvePlayerCollisions(
       isMoving &&
       playerPos.y > 0.08 &&
       obs.blocks <= MAX_CLIMB_BLOCKS &&
-      dist < minDist + 0.15 &&
-      playerPos.y < obsHeight
+      dist < playerRadius + 0.15 &&
+      playerPos.y < obsTopY
     ) {
-      if (climbToY === null || obsHeight > climbToY) {
-        climbToY = obsHeight;
+      if (climbToY === null || obsTopY > climbToY) {
+        climbToY = obsTopY;
       }
       continue;
     }
 
-    if (dist < minDist) {
-      // Se o jogador está acima do topo do obstáculo e caindo, pousa em cima
-      if (playerPos.y >= obsHeight * 0.72 && playerVy <= 0) {
-        if (obsHeight > supportY) {
-          supportY = obsHeight;
+    if (dist < playerRadius) {
+      // Se o jogador está acima do topo real do modelo 3D e caindo, pousa em cima
+      if (playerPos.y >= obsTopY - 0.22 && playerVy <= 0) {
+        if (obsTopY > supportY) {
+          supportY = obsTopY;
         }
         continue;
       }
 
-      // Separação horizontal suave (desliza ao redor do obstáculo)
-      const overlap = minDist - dist;
+      // Separação horizontal precisa pelo eixo de menor penetração no AABB 3D
+      const overlap = playerRadius - dist;
       if (dist > 0.0001) {
-        const nx = dx / dist;
-        const nz = dz / dist;
-        playerPos.x += nx * overlap;
-        playerPos.z += nz * overlap;
+        playerPos.x += (dx / dist) * overlap;
+        playerPos.z += (dz / dist) * overlap;
       } else {
-        playerPos.z += minDist;
+        const penLeft = Math.abs(playerPos.x - obsMinX);
+        const penRight = Math.abs(obsMaxX - playerPos.x);
+        const penBack = Math.abs(playerPos.z - obsMinZ);
+        const penFront = Math.abs(obsMaxZ - playerPos.z);
+        const minPen = Math.min(penLeft, penRight, penBack, penFront);
+        if (minPen === penLeft) playerPos.x = obsMinX - playerRadius;
+        else if (minPen === penRight) playerPos.x = obsMaxX + playerRadius;
+        else if (minPen === penBack) playerPos.z = obsMinZ - playerRadius;
+        else playerPos.z = obsMaxZ + playerRadius;
       }
     }
 
-    // Colisão da arma equipada com obstáculos
-    if (weaponTipPos && playerPos.y < obsHeight * 0.72) {
-      const wdx = weaponTipPos.x - obs.position.x;
-      const wdz = weaponTipPos.z - obs.position.z;
+    // Colisão da arma equipada com o AABB real do modelo 3D
+    if (weaponTipPos && playerPos.y < obsTopY - 0.22) {
+      const wcx = THREE.MathUtils.clamp(weaponTipPos.x, obsMinX, obsMaxX);
+      const wcz = THREE.MathUtils.clamp(weaponTipPos.z, obsMinZ, obsMaxZ);
+      const wdx = weaponTipPos.x - wcx;
+      const wdz = weaponTipPos.z - wcz;
       const wDist = Math.hypot(wdx, wdz);
-      const wMin = weaponRadius + obs.radius;
-      if (wDist < wMin && wDist > 0.0001) {
-        const wOverlap = wMin - wDist;
-        const nx = wdx / wDist;
-        const nz = wdz / wDist;
-        playerPos.x += nx * wOverlap;
-        playerPos.z += nz * wOverlap;
+      if (wDist < weaponRadius && wDist > 0.0001) {
+        const wOverlap = weaponRadius - wDist;
+        playerPos.x += (wdx / wDist) * wOverlap;
+        playerPos.z += (wdz / wDist) * wOverlap;
       }
     }
   }

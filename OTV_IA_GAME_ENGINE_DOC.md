@@ -1,0 +1,57 @@
+# Otv IA Game Engine — Documentação Completa da Arquitetura e Recursos
+
+## 1. Visão Geral
+A **Otv IA Game Engine** é uma engine 3D estilizada (Cel-Shaded / Cartoon HD com contornos escuros) construída em **TypeScript + Three.js + Vite**, inspirada na arquitetura da **Godot Engine** (Project Manager, Scene Tree, FileSystem, Inspector, VisualScript em blocos e edição real de código-fonte).
+
+---
+
+## 2. Gerenciador de Projetos (`src/engine/projectManager.ts`)
+- **Tela inicial exclusiva** para seleção, criação e importação de projetos.
+- **Criar Novo Projeto**: inicia **em branco (`sandbox`)** por padrão, com opção de escolher outros modelos (`arena`, `combat`) e renderizador (`Forward+`, `Mobile`, `Compatibility`).
+- **Procurar Pasta Local**: integração com `showDirectoryPicker()` (com fallback `webkitdirectory`) para abrir pastas reais do computador.
+- **Multi-idioma (`src/engine/i18n.ts`)**: suporte completo em **Português (BR)**, **English** e **中文 (简体)**.
+
+---
+
+## 3. Editor 3D Estilo Godot (`src/engine/editorUI.ts` & `src/engine/viewportControls.ts`)
+- **Workspaces**: alternância entre **3D**, **Blocos (VisualScript)** e **Código-Fonte**.
+- **Viewport 3D Interativa**:
+  - Seleção de nós por clique esquerdo com `BoxHelper` e `AxesHelper`.
+  - Ferramentas **Selecionar (Q)**, **Mover (W)**, **Rotacionar (E)**, **Escala (R)** com opção de **Grade (Snap)**.
+  - Câmera de voo livre (**Botão Direito + WASD**) e zoom no scroll.
+- **Árvore de Cenas (`Scene Tree`)**: hierarquia pai/filho (`World -> Personagens / Props`), visibilidade (`ON/OFF`), atalho de script (`VS`) e criação de novos nós 3D (`Box`, `Sphere`, `Cylinder`, `PointLight`, `Pessoa`, `SpiderBot`).
+- **Sistema de Arquivos (`FileSystem`) & Código-Fonte**: leitura e gravação real de arquivos do projeto no disco via middleware `/engine-api/*` (`vite.config.ts`).
+- **Inspetor (`Inspector`)**: edição em tempo real de `Transform` (Posição, Rotação, Escala), `Visível`, `Colisão` (ativa, escalável, altura em blocos), `Acessórios` (Jaqueta, Chapéu, Arma), `IA`, `HP` e `Cor`.
+
+---
+
+## 4. Hierarquia Orientada a Objetos (`src/core/GameObjects.ts`)
+```text
+GameObject (Objeto)
+ ├── PropObject (Objeto -> Prop3D / PointLight3D)
+ └── Character (Objeto -> Personagem)
+      ├── Person (Objeto -> Personagem -> Pessoa — base única "Chibi de 3 Bolas")
+      │    ├── PlayerPerson (Player — IA = 'player')
+      │    ├── PolicePerson (Policial — IA = 'police', equipado com 'pistol')
+      │    └── CivilianPerson (Civil — IA = 'civilian', sem arma 'none')
+      └── Bot (Objeto -> Personagem -> Bot)
+           └── SpiderBot (Spider Bot — 4 braços simétricos em X + laser partícula)
+```
+- **Player e NPCs idênticos**: todos usam a mesma classe `Person` (`createChibiCharacter.ts`), diferenciando-se apenas por textura, acessórios e `aiMode`.
+- **Regra de Arma vs Soco**: personagens com arma equipada atiram pelo cano real da arma; personagens **sem arma (`'none'`)** não atiram e executam ataque corpo a corpo com animação de **soco (`triggerPunch()`)**.
+- **Remoção ao morrer**: quando um NPC ou `SpiderBot` morre (após explodir e desligar colisão), o objeto pai é removido da cena e da hierarquia (`removeDeadObject`).
+
+---
+
+## 5. Programação em Blocos (`src/engine/blockProgramming.ts`)
+- Blocos categorizados (**Eventos**, **Movimento**, **Combate**, **Condições**, **Propriedades & IA**).
+- Parâmetros por **seleção (`<select>`)** populados automaticamente com os objetos reais da cena, velocidades, distâncias, armas e modos de IA.
+- Compilação para TypeScript em `src/engine/generatedSceneData.ts` com hidratação automática na inicialização.
+
+---
+
+## 6. Física, Câmera, Mundo Contínuo e Rede
+- **Colisão 3D (`src/physics/collision.ts`)**: `Box3` real dos modelos 3D com separação pelo eixo de menor penetração, pouso no topo e escalada de até 3 blocos (`X` ou pulo).
+- **Câmera em Camadas (`src/camera/cameraController.ts`)**: 1ª e 3ª pessoa usam **apenas a câmera** (sem arma imaginária); em 1ª pessoa apenas a cabeça é movida para a camada 1, mantendo corpo, braços e arma reais visíveis.
+- **Mundo Contínuo (`src/world/wrapWorld.ts` & `planetCurvature.ts`)**: mapa contínuo `96m x 96m` com curvatura planetária no shader.
+- **Multiplayer LAN (`src/net/multiplayerClient.ts`)**: sincronização em tempo real via WebSocket (`/ws`).

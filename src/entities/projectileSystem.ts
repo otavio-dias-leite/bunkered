@@ -127,6 +127,7 @@ export class ProjectileSystem {
           if (hitTarget) hitTarget.onHit(p.damage);
         }
         this.scene.remove(p.mesh);
+        (p.mesh.material as THREE.Material).dispose();
         this.projectiles.splice(i, 1);
       }
     }
@@ -141,6 +142,7 @@ export class ProjectileSystem {
 
       if (pt.life <= 0) {
         this.scene.remove(pt.mesh);
+        (pt.mesh.material as THREE.Material).dispose();
         this.particles.splice(i, 1);
       }
     }

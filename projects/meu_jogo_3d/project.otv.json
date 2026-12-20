@@ -1,0 +1,8 @@
+{
+  "id": "proj_1797809906785",
+  "name": "Meu Jogo 3D",
+  "path": "projects/meu_jogo_3d",
+  "template": "arena",
+  "renderer": "Forward+",
+  "updatedAt": "20/12/2026"
+}

@@ -17,7 +17,8 @@ export interface ChibiCharacter {
   rightLeg: THREE.Group;
   headGroup: THREE.Group;
   setBodyVisible: (visible: boolean) => void;
-  setWeapon: (id: WeaponId) => void;
+  setWeapon: (id: WeaponId | 'none' | null) => void;
+  hasWeapon: () => boolean;
   setJacketEquipped: (equipped: boolean) => void;
   setHairEquipped: (equipped: boolean) => void;
   setHatEquipped: (equipped: boolean) => void;
@@ -25,8 +26,10 @@ export interface ChibiCharacter {
   setAimPitch: (pitch: number) => void;
   setLookTwist: (twistYaw: number) => void;
   setClimbing: (climbing: boolean) => void;
+  setCarrying: (carrying: boolean) => void;
   setCrouching: (crouching: boolean) => void;
   triggerRecoil: (amount: number) => void;
+  triggerPunch: () => void;
   getMuzzleWorldPosition: (out: THREE.Vector3) => THREE.Vector3;
   getMuzzleWorldDirection: (out: THREE.Vector3) => THREE.Vector3;
   updateAnimation: (time: number, speedRatio: number, isGrounded: boolean, dt: number) => void;
@@ -34,7 +37,7 @@ export interface ChibiCharacter {
 
 export interface ChibiOptions {
   variant: 'player' | 'npc' | 'civilian';
-  initialWeapon?: WeaponId;
+  initialWeapon?: WeaponId | 'none' | null;
 }
 
 const ATLAS_SIZE = 1024;
@@ -468,11 +471,16 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
   let aimPitch = 0;
   let lookTwist = 0;
   let isClimbing = false;
+  let isCarrying = false;
   let isCrouching = false;
   let wasGrounded = true;
   let jumpVariant = 0;
   let fireVariant = 0;
   let moveVariant = 0;
+  let punchVariant = 0;
+  let carryVariant = 0;
+  let climbVariant = 0;
+  let crouchVariant = 0;
   let moveVariantTimer = 0;
 
   const setAiming = (aiming: boolean): void => {
@@ -488,23 +496,43 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
   };
 
   const setClimbing = (climbing: boolean): void => {
+    if (climbing && !isClimbing) {
+      climbVariant = (climbVariant + 1 + Math.floor(Math.random() * 4)) % 5;
+    }
     isClimbing = climbing;
   };
 
+  const setCarrying = (carrying: boolean): void => {
+    if (carrying && !isCarrying) {
+      carryVariant = (carryVariant + 1 + Math.floor(Math.random() * 4)) % 5;
+    }
+    isCarrying = carrying;
+    handMount.visible = !carrying;
+  };
+
   const setCrouching = (crouching: boolean): void => {
+    if (crouching && !isCrouching) {
+      crouchVariant = (crouchVariant + 1 + Math.floor(Math.random() * 4)) % 5;
+    }
     isCrouching = crouching;
   };
 
-  const setWeapon = (id: WeaponId): void => {
-    if (currentWeapon) {
-      handMount.remove(currentWeapon.group);
+  /** Equipa ou remove a arma na mão direita, garantindo que nunca haja mais de uma arma montada. */
+  const setWeapon = (id: WeaponId | 'none' | null): void => {
+    handMount.clear();
+    currentWeapon = null;
+    if (!id || id === 'none') {
+      rightArm.rotation.x = 0;
+      return;
     }
     currentWeapon = createWeaponMesh(id);
     handMount.add(currentWeapon.group);
     rightArm.rotation.x = -1.25;
   };
 
-  if (options.initialWeapon) {
+  const hasWeapon = (): boolean => Boolean(currentWeapon);
+
+  if (options.initialWeapon && options.initialWeapon !== 'none') {
     setWeapon(options.initialWeapon);
   }
 
@@ -539,7 +567,12 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
   enableShadows(root);
 
   const setBodyVisible = (visible: boolean): void => {
-    root.visible = visible;
+    // Em 1ª pessoa oculta apenas a cabeça (camada 1), mantendo corpo, braços e arma reais visíveis
+    headGroup.visible = visible;
+    headGroup.traverse((c) => {
+      if (visible) c.layers.enable(0);
+      else c.layers.set(1);
+    });
   };
 
   const setJacketEquipped = (equipped: boolean): void => {
@@ -561,6 +594,13 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
   const triggerRecoil = (amount: number): void => {
     recoilOffset = Math.min(0.65, recoilOffset + amount * 2.2);
     fireVariant = Math.floor(Math.random() * 10);
+  };
+
+  let punchTimer = 0;
+  const triggerPunch = (): void => {
+    punchTimer = 0.24;
+    fireVariant = (fireVariant + 1) % 10;
+    punchVariant = (punchVariant + 1 + Math.floor(Math.random() * 4)) % 5;
   };
 
   const getMuzzleWorldPosition = (out: THREE.Vector3): THREE.Vector3 => {
@@ -636,13 +676,39 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
     upperBody.rotation.y = THREE.MathUtils.lerp(upperBody.rotation.y, torsoTwist, 0.14);
     headGroup.rotation.y = THREE.MathUtils.lerp(headGroup.rotation.y, headTwist, 0.18);
 
+    if (isCarrying) {
+      // 5 variações de animação carregando objeto acima da cabeça
+      const cTiltX = [0, -0.06, 0.05, -0.04, 0.08][carryVariant];
+      const cTiltZ = [0, 0.05, -0.05, 0.03, -0.03][carryVariant];
+      const bounce = speedRatio > 0.05 ? Math.abs(Math.sin(time * 10)) * 0.03 : 0;
+      upperBody.position.y = THREE.MathUtils.lerp(upperBody.position.y, 0.54 + bounce, smoothK);
+      upperBody.rotation.x = THREE.MathUtils.lerp(upperBody.rotation.x, cTiltX, smoothK);
+      upperBody.rotation.z = THREE.MathUtils.lerp(upperBody.rotation.z, cTiltZ, smoothK);
+      leftArm.rotation.x = THREE.MathUtils.lerp(leftArm.rotation.x, -Math.PI, smoothK);
+      rightArm.rotation.x = THREE.MathUtils.lerp(rightArm.rotation.x, -Math.PI, smoothK);
+      leftArm.rotation.z = THREE.MathUtils.lerp(leftArm.rotation.z, 0, smoothK);
+      rightArm.rotation.z = THREE.MathUtils.lerp(rightArm.rotation.z, 0, smoothK);
+      if (speedRatio > 0.05 && isGrounded) {
+        const walkCycle = Math.sin(time * 10);
+        leftLeg.rotation.x = THREE.MathUtils.lerp(leftLeg.rotation.x, walkCycle * 0.55, smoothK);
+        rightLeg.rotation.x = THREE.MathUtils.lerp(rightLeg.rotation.x, -walkCycle * 0.55, smoothK);
+      } else {
+        leftLeg.rotation.x = THREE.MathUtils.lerp(leftLeg.rotation.x, 0, smoothK);
+        rightLeg.rotation.x = THREE.MathUtils.lerp(rightLeg.rotation.x, 0, smoothK);
+      }
+      return;
+    }
+
     if (isClimbing) {
-      const climbCycle = Math.sin(time * 18);
-      upperBody.rotation.x = THREE.MathUtils.lerp(upperBody.rotation.x, 0.22, smoothK);
-      leftArm.rotation.x = THREE.MathUtils.lerp(leftArm.rotation.x, -1.7 + climbCycle * 0.55, smoothK);
+      // 5 variações de animação de escalada
+      const cFreq = [18, 15, 21, 16, 20][climbVariant];
+      const cAmp = [0.55, 0.72, 0.48, 0.65, 0.8][climbVariant];
+      const climbCycle = Math.sin(time * cFreq);
+      upperBody.rotation.x = THREE.MathUtils.lerp(upperBody.rotation.x, 0.22 + climbVariant * 0.03, smoothK);
+      leftArm.rotation.x = THREE.MathUtils.lerp(leftArm.rotation.x, -1.7 + climbCycle * cAmp, smoothK);
       rightArm.rotation.x = THREE.MathUtils.lerp(
         rightArm.rotation.x,
-        hasWeapon ? baseArmX - recoilOffset : -1.7 - climbCycle * 0.55,
+        hasWeapon ? baseArmX - recoilOffset : -1.7 - climbCycle * cAmp,
         smoothK,
       );
       leftLeg.rotation.x = THREE.MathUtils.lerp(leftLeg.rotation.x, 0.65 - climbCycle * 0.45, smoothK);
@@ -676,14 +742,17 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
     }
 
     if (speedRatio < 0.05) {
-      const breathFreq = 2.1 + (moveVariant % 4) * 0.25;
+      const breathFreq = 2.1 + (moveVariant % 5) * 0.25;
       const breath = Math.sin(time * breathFreq) * 0.012;
-      const crouchY = isCrouching ? 0.36 : 0.54 + breath * 0.6;
+      const crouchHeights = [0.36, 0.32, 0.39, 0.34, 0.37];
+      const crouchY = isCrouching ? crouchHeights[crouchVariant] : 0.54 + breath * 0.6;
       upperBody.position.y = THREE.MathUtils.lerp(upperBody.position.y, crouchY, smoothK);
       upperBody.rotation.z = THREE.MathUtils.lerp(upperBody.rotation.z, fireKickZ, smoothK);
       headGroup.position.y = THREE.MathUtils.lerp(headGroup.position.y, headLocalBaseY + breath, smoothK);
-      leftLeg.rotation.x = THREE.MathUtils.lerp(leftLeg.rotation.x, isCrouching ? -0.55 : 0, smoothK);
-      rightLeg.rotation.x = THREE.MathUtils.lerp(rightLeg.rotation.x, isCrouching ? 0.55 : 0, smoothK);
+      const cLegL = [-0.55, -0.7, -0.4, -0.65, -0.5][crouchVariant];
+      const cLegR = [0.55, 0.45, 0.65, 0.35, 0.6][crouchVariant];
+      leftLeg.rotation.x = THREE.MathUtils.lerp(leftLeg.rotation.x, isCrouching ? cLegL : 0, smoothK);
+      rightLeg.rotation.x = THREE.MathUtils.lerp(rightLeg.rotation.x, isCrouching ? cLegR : 0, smoothK);
       leftArm.rotation.x = THREE.MathUtils.lerp(leftArm.rotation.x, -0.85 * aimBlend, smoothK);
       leftArm.rotation.y = THREE.MathUtils.lerp(leftArm.rotation.y, -0.42 * aimBlend, smoothK);
       if (!hasWeapon) {
@@ -715,7 +784,23 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
     leftArm.rotation.x = THREE.MathUtils.lerp(leftArm.rotation.x, THREE.MathUtils.lerp(-swing * 0.78, -0.85, aimBlend), smoothK);
     leftArm.rotation.y = THREE.MathUtils.lerp(leftArm.rotation.y, isAiming ? -0.42 : 0, smoothK);
     if (!hasWeapon) {
-      rightArm.rotation.x = THREE.MathUtils.lerp(rightArm.rotation.x, swing * 0.78, smoothK);
+      const punchAlpha = punchTimer > 0 ? Math.sin((punchTimer / 0.24) * Math.PI) : 0;
+      if (punchTimer > 0) punchTimer = Math.max(0, punchTimer - dt);
+      const pArmX = [-1.65, -2.05, -1.45, -1.85, -2.35][punchVariant];
+      const pTwist = [-0.35, 0.45, -0.5, 0.3, -0.2][punchVariant];
+      if (speedRatio < 0.05) {
+        rightArm.rotation.x = THREE.MathUtils.lerp(rightArm.rotation.x, pArmX * punchAlpha, smoothK);
+        upperBody.rotation.y = THREE.MathUtils.lerp(upperBody.rotation.y, torsoTwist + pTwist * punchAlpha, 0.25);
+        return;
+      }
+      rightArm.rotation.x = THREE.MathUtils.lerp(
+        rightArm.rotation.x,
+        punchAlpha > 0 ? pArmX * punchAlpha : swing * 0.78,
+        smoothK,
+      );
+      if (punchAlpha > 0) {
+        upperBody.rotation.y = THREE.MathUtils.lerp(upperBody.rotation.y, torsoTwist + pTwist * punchAlpha, 0.25);
+      }
     } else {
       rightArm.rotation.x = THREE.MathUtils.lerp(
         rightArm.rotation.x,
@@ -734,6 +819,7 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
     headGroup,
     setBodyVisible,
     setWeapon,
+    hasWeapon,
     setJacketEquipped,
     setHairEquipped,
     setHatEquipped,
@@ -741,8 +827,10 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
     setAimPitch,
     setLookTwist,
     setClimbing,
+    setCarrying,
     setCrouching,
     triggerRecoil,
+    triggerPunch,
     getMuzzleWorldPosition,
     getMuzzleWorldDirection,
     updateAnimation,

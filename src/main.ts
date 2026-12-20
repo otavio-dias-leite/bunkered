@@ -3,7 +3,6 @@ import * as THREE from 'three';
 import { CameraController } from './camera/cameraController';
 import { HDGameRenderer } from './engine/pixelRenderer';
 import { createChibiCharacter, type ChibiCharacter } from './entities/createChibiCharacter';
-import { createSpiderRobot } from './entities/createSpiderRobot';
 import { ProjectileSystem, type HitTarget } from './entities/projectileSystem';
 import { WEAPON_SPECS, type WeaponId } from './entities/weapons';
 import { TouchControls } from './input/touchControls';
@@ -17,11 +16,29 @@ import {
 import { createWorld } from './world/createWorld';
 import { planetCurvatureUniforms } from './world/planetCurvature';
 import { nearestWrappedCoord, wrapCoord } from './world/wrapWorld';
+import {
+  Character,
+  CivilianPerson,
+  GameObject,
+  Person,
+  PlayerPerson,
+  PolicePerson,
+  PropObject,
+  SpiderBot,
+  UIObject,
+  type AIMode,
+} from './core/GameObjects';
+import { createEngineEditorUI, type SpawnableNodeTemplate } from './engine/editorUI';
+import { createBlock, executeNodeBlocks } from './engine/blockProgramming';
+import { createProjectManagerUI, type EngineProject } from './engine/projectManager';
+import { EditorViewportController } from './engine/viewportControls';
+import { GENERATED_SCENE_NODES } from './engine/generatedSceneData';
+import { addSmoothCartoonOutline } from './render/textureAtlas';
+import { onLanguageChange, t } from './engine/i18n';
 
+// --- DOM HUD ---
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
-const mainMenu = document.getElementById('main-menu') as HTMLDivElement;
 const hud = document.getElementById('hud') as HTMLDivElement;
-const btnPlay = document.getElementById('btn-play') as HTMLButtonElement;
 const btnJacket = document.getElementById('btn-jacket') as HTMLButtonElement;
 const btnHat = document.getElementById('btn-hat') as HTMLButtonElement;
 const btnCamera = document.getElementById('btn-camera') as HTMLButtonElement;
@@ -34,75 +51,113 @@ const staminaFill = document.getElementById('stamina-fill') as HTMLDivElement;
 const staminaText = document.getElementById('stamina-text') as HTMLSpanElement;
 const weaponButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.weapon-slot'));
 
-const touchControls = new TouchControls(
-  document.getElementById('touch-layer') as HTMLElement,
-  document.getElementById('joy-base') as HTMLElement,
-  document.getElementById('joy-stick') as HTMLElement,
-  document.getElementById('touch-look-zone') as HTMLElement,
-  document.getElementById('tbtn-fire') as HTMLElement,
-  document.getElementById('tbtn-aim') as HTMLElement,
-  document.getElementById('tbtn-jump') as HTMLElement,
-  document.getElementById('tbtn-cam') as HTMLElement,
-  {
-    onLookDelta: (dx, dy) => {
-      if (isPlaying) cameraController.addLookDelta(dx, dy);
-    },
-    onZoomDelta: (deltaY) => {
-      if (!isPlaying) return;
-      const { modeChanged, mode } = cameraController.addZoomDelta(deltaY);
-      if (modeChanged) {
-        syncDirectionOnModeSwitch(mode);
-        player.setBodyVisible(mode === 'third_person');
-        updateCameraButtonLabel();
-      }
-    },
-    onJump: () => {
-      if (isPlaying && isGrounded && playerStamina >= 8) {
-        playerVy = 7.4;
-        isGrounded = false;
-        playerStamina = Math.max(0, playerStamina - 12);
-        staminaRegenDelay = 0.55;
-      }
-    },
-    onCycleCamera: () => {
-      if (isPlaying) toggleCameraMode();
-    },
-  },
-);
-
+// --- Cena, Câmera, Mundo e Projéteis ---
 const gameRenderer = new HDGameRenderer(canvas);
 const scene = new THREE.Scene();
-
-let activeWeapon: WeaponId = 'emp_carbine';
-const cameraController = new CameraController(56, activeWeapon);
+const cameraController = new CameraController(56, 'emp_carbine');
 scene.add(cameraController.camera);
 
 const world = createWorld(scene);
 const projectileSystem = new ProjectileSystem(scene);
+const viewportControls = new EditorViewportController(scene);
 
-// Personagem jogável (Chibi SD + armas)
-const player = createChibiCharacter({ variant: 'player', initialWeapon: activeWeapon });
-player.root.position.set(0, 0, 4);
-scene.add(player.root);
+// --- Hierarquia OOP (Objeto -> Personagem -> Pessoa / Bot) ---
+const worldObj = new GameObject('world', 'World', 'World', scene);
+const playerNode = new PlayerPerson('player', 'Player', 'emp_carbine');
+playerNode.root.position.set(0, 0, 4);
+playerNode.homePos.set(0, 0, 4);
+playerNode.blocks = [createBlock('on_process')];
 
-// 1 NPC Policial
-const npc = createChibiCharacter({ variant: 'npc' });
-npc.root.position.set(-2.5, 0, -3.5);
-npc.root.rotation.y = 0;
-scene.add(npc.root);
+const policeNode = new PolicePerson('police', 'Policial', 'pistol');
+policeNode.root.position.set(-2.5, 0, -3.5);
+policeNode.homePos.set(-2.5, 0, -3.5);
+policeNode.blocks = [
+  createBlock('on_process'),
+  createBlock('if_distance', 'spider_robot', '18'),
+  createBlock('look_at', 'spider_robot'),
+  createBlock('shoot', 'spider_robot', '7'),
+];
 
-// 1 NPC Homem sorridente de óculos e camisa cinza
-const npcMan = createChibiCharacter({ variant: 'civilian' });
-npcMan.root.position.set(2.5, 0, -3.0);
-npcMan.root.rotation.y = 0;
-scene.add(npcMan.root);
+const civilianNode = new CivilianPerson('civilian', 'Civil', 'none');
+civilianNode.root.position.set(2.5, 0, -3.0);
+civilianNode.homePos.set(2.5, 0, -3.0);
+civilianNode.blocks = [createBlock('on_ready'), createBlock('look_at', 'player')];
 
-// 1 Robô Aranha 3D
-const spiderRobot = createSpiderRobot();
-spiderRobot.root.position.set(5.5, 0, -5.5);
-scene.add(spiderRobot.root);
+const spiderNode = new SpiderBot('spider_robot', 'SpiderBot');
+spiderNode.root.position.set(5.5, 0, -5.5);
+spiderNode.blocks = [
+  createBlock('on_process'),
+  createBlock('move_toward', 'player', '3.0'),
+  createBlock('shoot', 'player', '6'),
+];
 
-// Jogadores remotos na rede local
+const cameraNode = new GameObject('camera', 'Camera3D', 'Camera3D', cameraController.camera);
+const hudNode = new UIObject('hud_ui', 'HUD (UI)', hud);
+
+// Camera3D e HUD são objetos filhos dentro do Player
+playerNode.addChild(cameraNode);
+playerNode.addChild(hudNode);
+
+for (const child of [playerNode, policeNode, civilianNode, spiderNode]) {
+  worldObj.addChild(child);
+  scene.add(child.root);
+}
+
+function collectHierarchy(node: GameObject, out: GameObject[] = []): GameObject[] {
+  out.push(node);
+  for (const ch of node.children) {
+    collectHierarchy(ch, out);
+  }
+  return out;
+}
+
+const engineNodes: GameObject[] = collectHierarchy(worldObj);
+
+// Hidrata nós e scripts salvos no código-fonte (src/engine/generatedSceneData.ts)
+for (const saved of GENERATED_SCENE_NODES) {
+  const existing = engineNodes.find((n) => n.id === saved.id);
+  if (existing) {
+    if (existing.nodeType !== 'World' && existing.nodeType !== 'Camera3D') {
+      existing.root.position.set(...saved.position);
+      existing.root.scale.set(...saved.scale);
+    }
+    if (Array.isArray(saved.blocks) && saved.blocks.length > 0) {
+      existing.blocks = saved.blocks.map((b) => ({ ...b }));
+    }
+  }
+}
+
+// Helper: retorna o Personagem controlado atualmente pelo jogador (IA === 'player')
+function getControlledPerson(): Person {
+  const found = engineNodes.find(
+    (n): n is Person => n instanceof Person && n.aiMode === 'player',
+  );
+  return found ?? playerNode;
+}
+
+// --- Estado global de execução / simulação ---
+let appMode: 'project_manager' | 'editor' | 'play' = 'project_manager';
+let launchedFromEditor = false;
+let currentProject: EngineProject | null = null;
+let isPlaying = false;
+let isFiring = false;
+let isAiming = false;
+let staminaRegenDelay = 0;
+let attachedCollider: ColliderBody | null = null;
+let carriedObject: { obj: GameObject; baseY: number } | null = null;
+let attachOffsetX = 0;
+let attachOffsetZ = 0;
+let customNodeSeq = 1;
+
+const keys = new Set<string>();
+const tmpMuzzle = new THREE.Vector3();
+const tmpCamDir = new THREE.Vector3();
+const tmpAimPoint = new THREE.Vector3();
+const tmpShotDir = new THREE.Vector3();
+const targetCenterCache = new Map<string, THREE.Vector3>();
+const hitTargetMap = new Map<string, HitTarget>();
+
+// --- Multiplayer LAN ---
 interface RemotePeer {
   character: ChibiCharacter;
   targetPos: THREE.Vector3;
@@ -170,10 +225,10 @@ const multiplayer = new MultiplayerClient({
   },
   onSpiderSync: (st) => {
     if (multiplayer.isHost()) return;
-    spiderRobot.root.position.set(st.x, 0, st.z);
-    spiderRobot.root.rotation.y = st.rotY;
-    spiderRobot.hp = st.hp;
-    spiderRobot.isAlive = st.isAlive;
+    spiderNode.root.position.set(st.x, 0, st.z);
+    spiderNode.root.rotation.y = st.rotY;
+    spiderNode.setHp(st.hp);
+    spiderNode.robot.isAlive = st.isAlive;
   },
   onCountChange: (total) => {
     onlineBadge.textContent = total === 1 ? 'ONLINE: 1 JOGADOR' : `ONLINE: ${total} JOGADORES`;
@@ -181,48 +236,262 @@ const multiplayer = new MultiplayerClient({
 });
 multiplayer.connect();
 
-let isPlaying = false;
-let hasJacket = true;
-let hasHat = false;
-let isFiring = false;
-let isAiming = false;
-let playerTargetAngle = Math.PI;
-let aimAlignTimer = 0;
-let playerVy = 0;
-let isGrounded = true;
-let fireCooldown = 0;
-let npcFlinchTimer = 0;
-let playerHp = 100;
-let playerStamina = 100;
-let staminaRegenDelay = 0;
-let attachedCollider: ColliderBody | null = null;
-let attachOffsetX = 0;
-let attachOffsetZ = 0;
-
-const keys = new Set<string>();
-const tmpMuzzle = new THREE.Vector3();
-const tmpCamDir = new THREE.Vector3();
-const tmpAimPoint = new THREE.Vector3();
-const tmpShotDir = new THREE.Vector3();
-const tmpNpcCenter = new THREE.Vector3();
-const tmpSpiderCenter = new THREE.Vector3();
-const hitTargets: HitTarget[] = [
+// --- Touch Controls (Mobile) ---
+const touchControls = new TouchControls(
+  document.getElementById('touch-layer') as HTMLElement,
+  document.getElementById('joy-base') as HTMLElement,
+  document.getElementById('joy-stick') as HTMLElement,
+  document.getElementById('touch-look-zone') as HTMLElement,
+  document.getElementById('tbtn-fire') as HTMLElement,
+  document.getElementById('tbtn-aim') as HTMLElement,
+  document.getElementById('tbtn-jump') as HTMLElement,
+  document.getElementById('tbtn-cam') as HTMLElement,
   {
-    center: tmpNpcCenter,
-    radius: 0.65,
-    onHit: () => {
-      npcFlinchTimer = 0.2;
+    onLookDelta: (dx, dy) => {
+      if (isPlaying) cameraController.addLookDelta(dx, dy);
+    },
+    onZoomDelta: (deltaY) => {
+      if (!isPlaying) return;
+      const { modeChanged, mode } = cameraController.addZoomDelta(deltaY);
+      if (modeChanged) {
+        syncDirectionOnModeSwitch(mode);
+        getControlledPerson().rig.setBodyVisible(mode === 'third_person');
+        updateCameraButtonLabel();
+      }
+    },
+    onJump: () => {
+      const active = getControlledPerson();
+      if (isPlaying && active.isGrounded && active.stamina >= 8) {
+        active.vy = 8.2;
+        active.isGrounded = false;
+        active.stamina = Math.max(0, active.stamina - 12);
+        staminaRegenDelay = 0.55;
+      }
+    },
+    onCycleCamera: () => {
+      if (isPlaying) toggleCameraMode();
     },
   },
-  {
-    center: tmpSpiderCenter,
-    radius: 0.85,
-    onHit: (dmg) => {
-      spiderRobot.takeDamage(dmg);
-    },
-  },
-];
+);
 
+// --- Gerenciador de Projetos & Editor Engine ---
+function applyProjectTemplate(proj: EngineProject): void {
+  currentProject = proj;
+  if (proj.template === 'sandbox') {
+    spiderNode.root.visible = false;
+    spiderNode.robot.hasCollision = false;
+    spiderNode.aiMode = 'none';
+    policeNode.root.visible = false;
+    civilianNode.root.visible = false;
+  } else if (proj.template === 'combat') {
+    spiderNode.root.visible = true;
+    spiderNode.setHp(spiderNode.maxHp);
+    spiderNode.aiMode = 'spider_bot';
+    policeNode.root.visible = true;
+    policeNode.aiMode = 'police';
+    civilianNode.root.visible = false;
+  } else {
+    spiderNode.root.visible = true;
+    spiderNode.setHp(spiderNode.maxHp);
+    spiderNode.aiMode = 'spider_bot';
+    policeNode.root.visible = true;
+    policeNode.aiMode = 'police';
+    civilianNode.root.visible = true;
+    civilianNode.aiMode = 'civilian';
+  }
+}
+
+function enterPlayMode(fromEditor: boolean): void {
+  launchedFromEditor = fromEditor;
+  appMode = 'play';
+  isPlaying = true;
+  viewportControls.setVisible(false);
+  projectManager.hide();
+  engineEditor.hide();
+  engineEditor.setPlayState(true);
+  hud.classList.remove('hidden');
+  btnMenu.textContent = fromEditor ? 'ENGINE [ESC]' : t('hudMenu');
+  const active = getControlledPerson();
+  active.rig.setBodyVisible(cameraController.mode === 'third_person');
+  canvas.requestPointerLock?.();
+}
+
+function exitPlayMode(): void {
+  isPlaying = false;
+  isFiring = false;
+  setAimingState(false);
+  hud.classList.add('hidden');
+  engineEditor.setPlayState(false);
+  for (const n of engineNodes) {
+    if (n instanceof Person) n.rig.setBodyVisible(true);
+  }
+  if (document.pointerLockElement === canvas) {
+    document.exitPointerLock();
+  }
+  if (launchedFromEditor && currentProject) {
+    appMode = 'editor';
+    viewportControls.setVisible(true);
+    engineEditor.show(currentProject);
+  } else {
+    appMode = 'project_manager';
+    viewportControls.setVisible(false);
+    projectManager.show();
+  }
+}
+
+const projectManager = createProjectManagerUI({
+  onOpenProjectEngine: (proj) => {
+    applyProjectTemplate(proj);
+    appMode = 'editor';
+    isPlaying = false;
+    launchedFromEditor = true;
+    projectManager.hide();
+    hud.classList.add('hidden');
+    viewportControls.setVisible(true);
+    engineEditor.show(proj);
+  },
+  onRunProject: (proj) => {
+    applyProjectTemplate(proj);
+    enterPlayMode(false);
+  },
+});
+document.body.appendChild(projectManager.root);
+
+const engineEditor = createEngineEditorUI(engineNodes, {
+  onBackToProjectManager: () => {
+    appMode = 'project_manager';
+    isPlaying = false;
+    viewportControls.setVisible(false);
+    engineEditor.hide();
+    hud.classList.add('hidden');
+    projectManager.show();
+  },
+  onPlayProject: () => enterPlayMode(true),
+  onPausePlay: () => {
+    isPlaying = !isPlaying;
+    engineEditor.logOutput(isPlaying ? 'Simulação retomada.' : 'Simulação pausada.');
+  },
+  onStopPlay: () => exitPlayMode(),
+  onResetScene: () => {
+    playerNode.root.position.set(0, 0, 4);
+    policeNode.root.position.set(-2.5, 0, -3.5);
+    civilianNode.root.position.set(2.5, 0, -3.0);
+    spiderNode.root.position.set(5.5, 0, -5.5);
+    spiderNode.setHp(spiderNode.maxHp);
+    if (currentProject) applyProjectTemplate(currentProject);
+  },
+  onSelectNode: (node) => {
+    viewportControls.setSelectedObject(node.root);
+  },
+  onToolChange: (tool, snap) => {
+    viewportControls.tool = tool;
+    viewportControls.snapEnabled = snap;
+  },
+  onAssignPlayerAI: (targetChar) => {
+    for (const n of engineNodes) {
+      if (n instanceof Character && n !== targetChar && n.aiMode === 'player') {
+        n.aiMode = n instanceof PolicePerson ? 'police' : n instanceof SpiderBot ? 'spider_bot' : 'civilian';
+      }
+    }
+    targetChar.aiMode = 'player';
+  },
+  onSpawnNode: (tpl: SpawnableNodeTemplate) => {
+    const idx = customNodeSeq++;
+    if (tpl === 'box' || tpl === 'sphere' || tpl === 'cylinder') {
+      const geo =
+        tpl === 'box'
+          ? new THREE.BoxGeometry(1.1, 1.1, 1.1)
+          : tpl === 'sphere'
+            ? new THREE.SphereGeometry(0.65, 24, 18)
+            : new THREE.CylinderGeometry(0.55, 0.55, 1.5, 20);
+      const mat = new THREE.MeshStandardMaterial({ color: '#3b82f6', roughness: 0.55 });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      addSmoothCartoonOutline(mesh, 0.02);
+      mesh.position.set(
+        (Math.random() - 0.5) * 4,
+        tpl === 'cylinder' ? 0.75 : 0.55,
+        (Math.random() - 0.5) * 4,
+      );
+      scene.add(mesh);
+      const node = new PropObject(
+        `mesh_${idx}`,
+        `${tpl === 'box' ? 'Box' : tpl === 'sphere' ? 'Sphere' : 'Cylinder'}_${idx}`,
+        'Prop3D',
+        mesh,
+        tpl === 'cylinder' ? 3 : 2,
+        true,
+      );
+      node.blocks = [createBlock('on_ready')];
+      node.onColorChange = (hex) => { mat.color.set(hex); };
+      worldObj.addChild(node);
+      engineNodes.push(node);
+      return node;
+    }
+
+    if (tpl === 'light') {
+      const light = new THREE.PointLight('#ffe082', 4, 18);
+      light.position.set(0, 3.2, 0);
+      const bulb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.18, 12, 10),
+        new THREE.MeshBasicMaterial({ color: '#ffe082' }),
+      );
+      light.add(bulb);
+      scene.add(light);
+      const node = new PropObject(`light_${idx}`, `PointLight_${idx}`, 'PointLight3D', light, 1, false);
+      node.colorHex = '#ffe082';
+      node.onColorChange = (hex) => {
+        light.color.set(hex);
+        bulb.material.color.set(hex);
+      };
+      worldObj.addChild(node);
+      engineNodes.push(node);
+      return node;
+    }
+
+    if (tpl === 'npc') {
+      const npcNode = idx % 2 === 0
+        ? new PolicePerson(`npc_${idx}`, `Policial_${idx}`, 'pistol')
+        : new CivilianPerson(`npc_${idx}`, `Pessoa_${idx}`, 'none');
+      npcNode.removable = true;
+      npcNode.root.position.set((Math.random() - 0.5) * 5, 0, -2);
+      npcNode.homePos.copy(npcNode.root.position);
+      npcNode.blocks = [createBlock('on_process'), createBlock('look_at', 'player')];
+      scene.add(npcNode.root);
+      worldObj.addChild(npcNode);
+      engineNodes.push(npcNode);
+      return npcNode;
+    }
+
+    if (tpl === 'spider') {
+      const botNode = new SpiderBot(`spider_${idx}`, `SpiderBot_${idx}`);
+      botNode.removable = true;
+      botNode.root.position.set((Math.random() - 0.5) * 6, 0, -6);
+      botNode.blocks = [createBlock('on_process'), createBlock('move_toward', 'player', '2.5')];
+      scene.add(botNode.root);
+      worldObj.addChild(botNode);
+      engineNodes.push(botNode);
+      return botNode;
+    }
+    return null;
+  },
+  onDeleteNode: (node) => {
+    const idx = engineNodes.findIndex((n) => n.id === node.id);
+    if (idx !== -1) engineNodes.splice(idx, 1);
+    worldObj.removeChild(node);
+    scene.remove(node.root);
+  },
+});
+document.body.appendChild(engineEditor.root);
+
+onLanguageChange(() => {
+  if (appMode === 'play') {
+    btnMenu.textContent = launchedFromEditor ? 'ENGINE [ESC]' : t('hudMenu');
+  }
+});
+
+// --- Ações de Câmera, Acessórios, Armas & Ataque Unificado ---
 function updateCameraButtonLabel(): void {
   btnCamera.textContent =
     cameraController.mode === 'first_person'
@@ -230,58 +499,54 @@ function updateCameraButtonLabel(): void {
       : 'CÂMERA: 3ª PESSOA [V]';
 }
 
-function selectWeapon(id: WeaponId): void {
-  if (activeWeapon === id) return;
-  activeWeapon = id;
-  player.setWeapon(id);
-  cameraController.setWeapon(id);
+function selectWeapon(id: WeaponId | 'none'): void {
+  const active = getControlledPerson();
+  active.setWeapon(id);
+  if (id !== 'none') {
+    cameraController.setWeapon(id);
+  } else {
+    setAimingState(false);
+  }
   for (const btn of weaponButtons) {
     btn.classList.toggle('active', btn.dataset.weapon === id);
   }
 }
 
 function syncDirectionOnModeSwitch(mode: 'first_person' | 'third_person'): void {
-  // Mantém cameraController.yaw/pitch intactos para que o ponto sob a mira continue exatamente no mesmo lugar
-  playerTargetAngle = cameraController.yaw + Math.PI;
-  player.root.rotation.y = playerTargetAngle;
+  const active = getControlledPerson();
+  active.targetYaw = cameraController.yaw + Math.PI;
+  active.root.rotation.y = active.targetYaw;
   void mode;
 }
 
 function toggleJacket(): void {
-  hasJacket = !hasJacket;
-  player.setJacketEquipped(hasJacket);
-  btnJacket.textContent = hasJacket ? 'JAQUETA: ON [J]' : 'JAQUETA: OFF [J]';
+  const active = getControlledPerson();
+  const next = !active.hasJacket;
+  active.setJacket(next);
+  btnJacket.textContent = next ? 'JAQUETA: ON [J]' : 'JAQUETA: OFF [J]';
 }
 
 function toggleHat(): void {
-  hasHat = !hasHat;
-  player.setHatEquipped(hasHat);
-  btnHat.textContent = hasHat ? 'CHAPÉU: ON [H]' : 'CHAPÉU: OFF [H]';
+  const active = getControlledPerson();
+  const next = !active.hasHat;
+  active.setHat(next);
+  btnHat.textContent = next ? 'CHAPÉU: ON [H]' : 'CHAPÉU: OFF [H]';
 }
 
 function toggleCameraMode(): void {
   const mode = cameraController.toggleMode();
   syncDirectionOnModeSwitch(mode);
-  player.setBodyVisible(mode === 'third_person');
+  getControlledPerson().rig.setBodyVisible(mode === 'third_person');
   updateCameraButtonLabel();
 }
 
 function setAimingState(aiming: boolean): void {
-  isAiming = aiming;
-  player.setAiming(aiming);
-  cameraController.setAiming(aiming);
-  crosshair.classList.toggle('aiming', aiming);
-}
-
-function setMenuOpen(open: boolean): void {
-  isPlaying = !open;
-  isFiring = false;
-  setAimingState(false);
-  mainMenu.classList.toggle('hidden', !open);
-  hud.classList.toggle('hidden', open);
-  if (open && document.pointerLockElement === canvas) {
-    document.exitPointerLock();
-  }
+  const active = getControlledPerson();
+  const canAim = aiming && active.hasEquippedWeapon();
+  isAiming = canAim;
+  active.rig.setAiming(canAim);
+  cameraController.setAiming(canAim);
+  crosshair.classList.toggle('aiming', canAim);
 }
 
 function lerpAngle(current: number, target: number, alpha: number): number {
@@ -290,97 +555,185 @@ function lerpAngle(current: number, target: number, alpha: number): number {
   return current + diff * alpha;
 }
 
-function fireWeapon(): void {
-  const spec = WEAPON_SPECS[activeWeapon];
-  fireCooldown = spec.cooldown;
-  aimAlignTimer = Math.max(0.65, spec.cooldown + 0.25);
-
-  // Ponto de tiro sincronizado entre 1ª e 3ª pessoa: raio exato do centro da câmera
-  cameraController.camera.getWorldDirection(tmpCamDir);
-  const camPos = cameraController.camera.position;
-  let aimDist = 48;
-
-  if (tmpCamDir.y < -0.001) {
-    const tGround = -camPos.y / tmpCamDir.y;
-    if (tGround > 1.0 && tGround < aimDist) {
-      aimDist = tGround;
-    }
-  }
-
-  // Verifica interseção com alvos (Robô Aranha e NPC) para sincronizar o ponto exato
-  for (const target of hitTargets) {
-    const toTargetX = target.center.x - camPos.x;
-    const toTargetY = target.center.y - camPos.y;
-    const toTargetZ = target.center.z - camPos.z;
-    const proj = toTargetX * tmpCamDir.x + toTargetY * tmpCamDir.y + toTargetZ * tmpCamDir.z;
-    if (proj > 0.8 && proj < aimDist) {
-      const perpSq =
-        toTargetX * toTargetX + toTargetY * toTargetY + toTargetZ * toTargetZ - proj * proj;
-      if (perpSq <= target.radius * target.radius) {
-        aimDist = proj;
-      }
-    }
-  }
-
-  tmpAimPoint.copy(camPos).addScaledVector(tmpCamDir, aimDist);
-
-  if (cameraController.mode === 'first_person') {
-    cameraController.getFirstPersonMuzzleWorldPosition(tmpMuzzle);
-    cameraController.triggerRecoil(spec.recoilKick);
-  } else {
-    player.root.rotation.y = cameraController.yaw + Math.PI;
-    playerTargetAngle = player.root.rotation.y;
-    player.getMuzzleWorldPosition(tmpMuzzle);
-    player.triggerRecoil(spec.recoilKick);
-  }
-  tmpShotDir.copy(tmpAimPoint).sub(tmpMuzzle).normalize();
-
-  const shotDmg = activeWeapon === 'emp_carbine' ? 25 : activeWeapon === 'pistol' ? 18 : 14;
-  projectileSystem.spawnShot(
-    tmpMuzzle,
-    tmpShotDir,
-    spec.pellets,
-    spec.spread,
-    spec.projectileSpeed,
-    spec.projectileColor,
-    shotDmg,
-  );
-
-  multiplayer.sendShot({
-    origin: [tmpMuzzle.x, tmpMuzzle.y, tmpMuzzle.z],
-    dir: [tmpShotDir.x, tmpShotDir.y, tmpShotDir.z],
-    pellets: spec.pellets,
-    spread: spec.spread,
-    speed: spec.projectileSpeed,
-    color: spec.projectileColor,
-    damage: shotDmg,
-  });
+function removeDeadObject(node: GameObject): void {
+  const idx = engineNodes.indexOf(node);
+  if (idx !== -1) engineNodes.splice(idx, 1);
+  worldObj.removeChild(node);
+  scene.remove(node.root);
+  hitTargetMap.delete(node.id);
+  targetCenterCache.delete(node.id);
+  if (carriedObject?.obj === node) carriedObject = null;
 }
 
-btnPlay.addEventListener('click', () => {
-  setMenuOpen(false);
-  canvas.requestPointerLock?.();
-});
+function buildHitTargets(): HitTarget[] {
+  const targets: HitTarget[] = [];
+  for (const node of engineNodes) {
+    if (!(node instanceof Character) || !node.root.visible) continue;
+    if (node instanceof SpiderBot && !node.robot.hasCollision) continue;
 
-btnCamera.addEventListener('click', () => {
-  toggleCameraMode();
-});
+    let center = targetCenterCache.get(node.id);
+    if (!center) {
+      center = new THREE.Vector3();
+      targetCenterCache.set(node.id, center);
+    }
+    const offsetY = node instanceof SpiderBot ? 0.62 : 0.85;
+    center.set(node.root.position.x, node.root.position.y + offsetY, node.root.position.z);
 
-btnJacket.addEventListener('click', () => {
-  toggleJacket();
-});
+    let ht = hitTargetMap.get(node.id);
+    if (!ht) {
+      ht = {
+        center,
+        radius: node instanceof SpiderBot ? 0.85 : 0.62,
+        onHit: (dmg) => {
+          if (node instanceof SpiderBot) {
+            node.takeDamage(dmg);
+          } else if (node instanceof Person) {
+            node.flinchTimer = 0.2;
+            node.takeDamage(dmg);
+            if (!node.isAlive) {
+              if (node.aiMode === 'player') {
+                node.setHp(node.maxHp);
+                node.root.position.copy(node.homePos);
+              } else {
+                removeDeadObject(node);
+              }
+            }
+          }
+        },
+      };
+      hitTargetMap.set(node.id, ht);
+    }
+    targets.push(ht);
+  }
+  return targets;
+}
 
-btnHat.addEventListener('click', () => {
-  toggleHat();
-});
+/**
+ * Ataque unificado para qualquer Pessoa (Player, Policial, Civil):
+ * - Com arma equipada: dispara projétil alinhado ao cano da arma
+ * - Sem arma equipada: NÃO pode atirar — dá soco corpo a corpo!
+ */
+function performPersonAttack(
+  attacker: Person,
+  targets: HitTarget[],
+  customTargetPos?: THREE.Vector3,
+): void {
+  const shooterTarget = hitTargetMap.get(attacker.id);
 
-btnMenu.addEventListener('click', () => {
-  setMenuOpen(true);
-});
+  // Sem arma: apenas soco corpo a corpo!
+  if (!attacker.hasEquippedWeapon()) {
+    attacker.punchCooldown = 0.42;
+    attacker.fireCooldown = 0.42;
+    attacker.rig.triggerPunch();
+
+    const forwardX = Math.sin(attacker.root.rotation.y);
+    const forwardZ = Math.cos(attacker.root.rotation.y);
+    for (const node of engineNodes) {
+      if (!(node instanceof Character) || node === attacker || !node.root.visible) continue;
+      if (node instanceof SpiderBot && !node.robot.hasCollision) continue;
+      const dx = node.root.position.x - attacker.root.position.x;
+      const dz = node.root.position.z - attacker.root.position.z;
+      const dist = Math.hypot(dx, dz);
+      const dot = dist > 0.01 ? (dx * forwardX + dz * forwardZ) / dist : 1;
+      if (dist <= 2.25 && (dot > 0.2 || attacker.aiMode !== 'player')) {
+        node.takeDamage(12);
+        if (node instanceof Person) node.flinchTimer = 0.22;
+      }
+    }
+    return;
+  }
+
+  // Com arma: disparo de projétil
+  const weaponId = attacker.weapon as WeaponId;
+  const spec = WEAPON_SPECS[weaponId];
+  attacker.fireCooldown = attacker.aiMode === 'player' ? spec.cooldown : Math.max(0.45, spec.cooldown * 2.2);
+  attacker.aimAlignTimer = Math.max(0.65, spec.cooldown + 0.25);
+
+  if (attacker.aiMode === 'player') {
+    cameraController.camera.getWorldDirection(tmpCamDir);
+    const camPos = cameraController.camera.position;
+    let aimDist = 48;
+
+    if (tmpCamDir.y < -0.001) {
+      const tGround = -camPos.y / tmpCamDir.y;
+      if (tGround > 1.0 && tGround < aimDist) aimDist = tGround;
+    }
+
+    for (const target of targets) {
+      if (target === shooterTarget) continue;
+      const toTargetX = target.center.x - camPos.x;
+      const toTargetY = target.center.y - camPos.y;
+      const toTargetZ = target.center.z - camPos.z;
+      const proj = toTargetX * tmpCamDir.x + toTargetY * tmpCamDir.y + toTargetZ * tmpCamDir.z;
+      if (proj > 0.8 && proj < aimDist) {
+        const perpSq =
+          toTargetX * toTargetX + toTargetY * toTargetY + toTargetZ * toTargetZ - proj * proj;
+        if (perpSq <= target.radius * target.radius) aimDist = proj;
+      }
+    }
+
+    tmpAimPoint.copy(camPos).addScaledVector(tmpCamDir, aimDist);
+
+    if (cameraController.mode === 'first_person') {
+      attacker.root.rotation.y = cameraController.yaw + Math.PI;
+      attacker.targetYaw = attacker.root.rotation.y;
+      attacker.rig.getMuzzleWorldPosition(tmpMuzzle);
+      cameraController.triggerRecoil(spec.recoilKick);
+    } else {
+      attacker.root.rotation.y = cameraController.yaw + Math.PI;
+      attacker.targetYaw = attacker.root.rotation.y;
+      attacker.rig.getMuzzleWorldPosition(tmpMuzzle);
+      attacker.rig.triggerRecoil(spec.recoilKick);
+    }
+    tmpShotDir.copy(tmpAimPoint).sub(tmpMuzzle).normalize();
+
+    const shotDmg = weaponId === 'emp_carbine' ? 25 : weaponId === 'pistol' ? 18 : 14;
+    projectileSystem.spawnShot(
+      tmpMuzzle,
+      tmpShotDir,
+      spec.pellets,
+      spec.spread,
+      spec.projectileSpeed,
+      spec.projectileColor,
+      shotDmg,
+      shooterTarget,
+    );
+
+    multiplayer.sendShot({
+      origin: [tmpMuzzle.x, tmpMuzzle.y, tmpMuzzle.z],
+      dir: [tmpShotDir.x, tmpShotDir.y, tmpShotDir.z],
+      pellets: spec.pellets,
+      spread: spec.spread,
+      speed: spec.projectileSpeed,
+      color: spec.projectileColor,
+      damage: shotDmg,
+    });
+  } else if (customTargetPos) {
+    attacker.rig.triggerRecoil(spec.recoilKick * 0.75);
+    attacker.rig.getMuzzleWorldPosition(tmpMuzzle);
+    tmpShotDir.copy(customTargetPos).sub(tmpMuzzle).normalize();
+    projectileSystem.spawnShot(
+      tmpMuzzle,
+      tmpShotDir,
+      spec.pellets,
+      spec.spread + 0.01,
+      spec.projectileSpeed * 0.85,
+      '#38bdf8',
+      9,
+      shooterTarget,
+    );
+  }
+}
+
+// --- Botões HUD ---
+btnCamera.addEventListener('click', toggleCameraMode);
+btnJacket.addEventListener('click', toggleJacket);
+btnHat.addEventListener('click', toggleHat);
+btnMenu.addEventListener('click', exitPlayMode);
 
 for (const btn of weaponButtons) {
   const select = (): void => {
-    const id = btn.dataset.weapon as WeaponId | undefined;
+    const id = btn.dataset.weapon as (WeaponId | 'none') | undefined;
     if (id) selectWeapon(id);
   };
   btn.addEventListener('click', select);
@@ -395,7 +748,17 @@ for (const btn of weaponButtons) {
   );
 }
 
+// --- Mouse / Teclado / Scroll ---
 canvas.addEventListener('mousedown', (e) => {
+  if (appMode === 'editor') {
+    viewportControls.handleMouseDown(
+      e,
+      canvas,
+      engineNodes.map((n) => ({ id: n.id, object: n.root })),
+      (id) => engineEditor.selectNodeById(id),
+    );
+    return;
+  }
   if (!isPlaying) return;
   if (document.pointerLockElement !== canvas) {
     canvas.requestPointerLock?.();
@@ -408,15 +771,33 @@ canvas.addEventListener('mousedown', (e) => {
 });
 
 window.addEventListener('mouseup', (e) => {
+  if (appMode === 'editor') {
+    viewportControls.handleMouseUp();
+    return;
+  }
   if (e.button === 0) isFiring = false;
   if (e.button === 2) setAimingState(false);
 });
 
 window.addEventListener('contextmenu', (e) => {
-  if (isPlaying) e.preventDefault();
+  if (isPlaying || (appMode === 'editor' && e.target === canvas)) {
+    e.preventDefault();
+  }
 });
 
 window.addEventListener('keydown', (e) => {
+  if (appMode === 'editor') {
+    if (e.code === 'F5') {
+      e.preventDefault();
+      enterPlayMode(true);
+      return;
+    }
+    viewportControls.onKeyDown(e.code);
+    return;
+  }
+
+  const active = getControlledPerson();
+
   if (e.code === 'Digit1' && isPlaying) {
     selectWeapon('pistol');
     return;
@@ -429,45 +810,81 @@ window.addEventListener('keydown', (e) => {
     selectWeapon('pulse_shotgun');
     return;
   }
-  if (e.code === 'Space' && isPlaying && (isGrounded || attachedCollider) && !e.repeat && playerStamina >= 8) {
+  if (e.code === 'Digit4' && isPlaying) {
+    selectWeapon('none');
+    return;
+  }
+  if (e.code === 'Space' && isPlaying && (active.isGrounded || attachedCollider) && !e.repeat && active.stamina >= 8) {
     attachedCollider = null;
-    playerVy = 8.2;
-    isGrounded = false;
-    playerStamina = Math.max(0, playerStamina - 12);
+    active.vy = 8.2;
+    active.isGrounded = false;
+    active.stamina = Math.max(0, active.stamina - 12);
     staminaRegenDelay = 0.55;
     return;
   }
   if (e.code === 'KeyC' && isPlaying && !e.repeat) {
     if (attachedCollider) {
-      // Aperta C para descer do objeto encaixado
       attachedCollider = null;
-      isGrounded = false;
+      active.isGrounded = false;
     }
   }
   if (e.code === 'KeyX' && isPlaying && !e.repeat) {
-    // X: subir e se encaixar em cima do objeto próximo (até 3 blocos)
-    const candidates: ColliderBody[] = [
-      { position: npc.root.position, radius: 0.42, blocks: 3, climbable: true },
-      { position: npcMan.root.position, radius: 0.42, blocks: 3, climbable: true },
-      ...(spiderRobot.isAlive
-        ? [{ position: spiderRobot.root.position, radius: 0.62, blocks: 1, climbable: true }]
-        : []),
-    ];
-    for (const c of candidates) {
-      if (c.blocks <= MAX_CLIMB_BLOCKS) {
-        const dx = player.root.position.x - c.position.x;
-        const dz = player.root.position.z - c.position.z;
-        const d = Math.hypot(dx, dz);
-        if (d < c.radius + 1.05) {
-          attachedCollider = c;
+    if (carriedObject) return;
+    for (const node of engineNodes) {
+      if (node === active || !node.collider.enabled || !node.collider.climbable || !node.root.visible) continue;
+      if (node.collider.blocks <= MAX_CLIMB_BLOCKS) {
+        const d = Math.hypot(
+          active.root.position.x - node.root.position.x,
+          active.root.position.z - node.root.position.z,
+        );
+        if (d < node.collider.radius + 1.05) {
+          attachedCollider = {
+            position: node.root.position,
+            radius: node.collider.radius,
+            blocks: node.collider.blocks,
+            mesh: node.root,
+            climbable: true,
+          };
           attachOffsetX = 0;
           attachOffsetZ = 0;
-          player.root.position.set(c.position.x, c.blocks * BLOCK_HEIGHT, c.position.z);
-          playerVy = 0;
-          isGrounded = true;
+          active.root.position.set(
+            node.root.position.x,
+            node.collider.blocks * BLOCK_HEIGHT,
+            node.root.position.z,
+          );
+          active.vy = 0;
+          active.isGrounded = true;
           break;
         }
       }
+    }
+    return;
+  }
+  if (e.code === 'KeyR' && isPlaying && !e.repeat) {
+    if (carriedObject) {
+      const dropDist = 1.15;
+      carriedObject.obj.root.position.set(
+        active.root.position.x + Math.sin(active.root.rotation.y) * dropDist,
+        carriedObject.baseY,
+        active.root.position.z + Math.cos(active.root.rotation.y) * dropDist,
+      );
+      carriedObject = null;
+      return;
+    }
+
+    let best: { obj: GameObject; dist: number } | null = null;
+    for (const node of engineNodes) {
+      if (node === active || !node.collider.enabled || !node.root.visible) continue;
+      const d = Math.hypot(
+        active.root.position.x - node.root.position.x,
+        active.root.position.z - node.root.position.z,
+      );
+      if (d < node.collider.radius + 1.35 && (!best || d < best.dist)) {
+        best = { obj: node, dist: d };
+      }
+    }
+    if (best) {
+      carriedObject = { obj: best.obj, baseY: best.obj.root.position.y };
     }
     return;
   }
@@ -484,7 +901,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.code === 'Escape' && isPlaying) {
-    setMenuOpen(true);
+    exitPlayMode();
     return;
   }
   keys.add(e.code);
@@ -492,9 +909,14 @@ window.addEventListener('keydown', (e) => {
 
 window.addEventListener('keyup', (e) => {
   keys.delete(e.code);
+  viewportControls.onKeyUp(e.code);
 });
 
 window.addEventListener('mousemove', (e) => {
+  if (appMode === 'editor') {
+    viewportControls.handleMouseMove(e, canvas, () => engineEditor.refreshInspector());
+    return;
+  }
   if (!isPlaying) return;
   if (document.pointerLockElement === canvas) {
     cameraController.addLookDelta(e.movementX, e.movementY);
@@ -504,11 +926,15 @@ window.addEventListener('mousemove', (e) => {
 window.addEventListener(
   'wheel',
   (e) => {
+    if (appMode === 'editor' && e.target === canvas) {
+      viewportControls.handleWheel(e.deltaY);
+      return;
+    }
     if (!isPlaying) return;
     const { modeChanged, mode } = cameraController.addZoomDelta(e.deltaY);
     if (modeChanged) {
       syncDirectionOnModeSwitch(mode);
-      player.setBodyVisible(mode === 'third_person');
+      getControlledPerson().rig.setBodyVisible(mode === 'third_person');
       updateCameraButtonLabel();
     }
   },
@@ -519,28 +945,39 @@ window.addEventListener('resize', () => {
   gameRenderer.resize();
 });
 
+// --- Loop Principal Unificado ---
 let lastTime = performance.now();
 let elapsed = 0;
 
-function gameLoop(now: number): void {
-  requestAnimationFrame(gameLoop);
+function updatePersonEntity(
+  person: Person,
+  dt: number,
+  targets: HitTarget[],
+  activePlayer: Person,
+): { isMoving: boolean; isSprinting: boolean } {
+  person.fireCooldown = Math.max(0, person.fireCooldown - dt);
+  person.punchCooldown = Math.max(0, person.punchCooldown - dt);
+  person.aimAlignTimer = Math.max(0, person.aimAlignTimer - dt);
+  person.flinchTimer = Math.max(0, person.flinchTimer - dt);
+  person.root.rotation.x = person.flinchTimer > 0 ? Math.sin(person.flinchTimer * 40) * 0.14 : 0;
 
-  const dt = Math.min(0.05, (now - lastTime) / 1000);
-  lastTime = now;
-  elapsed += dt;
-
+  let moveSpeedRatio = 0;
   let isMoving = false;
   let isSprinting = false;
-  fireCooldown = Math.max(0, fireCooldown - dt);
-  aimAlignTimer = Math.max(0, aimAlignTimer - dt);
-  npcFlinchTimer = Math.max(0, npcFlinchTimer - dt);
-  staminaRegenDelay = Math.max(0, staminaRegenDelay - dt);
 
-  if (isPlaying) {
+  if (isPlaying && person.aiMode === 'player') {
+    // --- IA PLAYER: controlada por teclado / mouse / touch ---
     if (keys.has('KeyE')) cameraController.addLookDelta(14, 0);
 
+    const effectiveAiming = (isAiming || touchControls.state.isAiming) && person.hasEquippedWeapon();
+    if (effectiveAiming !== isAiming && touchControls.state.isAiming) {
+      person.rig.setAiming(effectiveAiming);
+      cameraController.setAiming(effectiveAiming);
+      crosshair.classList.toggle('aiming', effectiveAiming);
+    }
+
     const isCrouching = keys.has('KeyC') && !attachedCollider;
-    player.setCrouching(isCrouching);
+    person.rig.setCrouching(isCrouching);
 
     let inputX = touchControls.state.moveX;
     let inputZ = touchControls.state.moveZ;
@@ -554,9 +991,9 @@ function gameLoop(now: number): void {
 
     if (inputX !== 0 || inputZ !== 0) {
       isMoving = true;
-      isSprinting = wantsSprint && playerStamina > 1;
+      isSprinting = wantsSprint && person.stamina > 1;
       if (isSprinting) {
-        playerStamina = Math.max(0, playerStamina - 22 * dt);
+        person.stamina = Math.max(0, person.stamina - 22 * dt);
         staminaRegenDelay = 0.65;
       }
 
@@ -569,186 +1006,385 @@ function gameLoop(now: number): void {
       const moveX = inputX * cos + inputZ * sin;
       const moveZ = -inputX * sin + inputZ * cos;
 
-      const speed = isSprinting && !isAiming ? 8.4 : isAiming ? 3.4 : 4.8;
-      player.root.position.x += moveX * speed * dt;
-      player.root.position.z += moveZ * speed * dt;
+      const speed = isSprinting && !effectiveAiming ? 8.4 : effectiveAiming ? 3.4 : 4.8;
+      person.root.position.x += moveX * speed * dt;
+      person.root.position.z += moveZ * speed * dt;
 
-      // Mundo contínuo (fim = início): ao cruzar a borda, envolve suavemente sem corte na câmera
-      const prevX = player.root.position.x;
-      const prevZ = player.root.position.z;
+      // Sem membros (pernas ocultas/removidas): se move pulando!
+      const hasLegs = person.rig.leftLeg.visible || person.rig.rightLeg.visible;
+      if (!hasLegs && person.isGrounded) {
+        person.vy = 5.4;
+        person.isGrounded = false;
+      }
+
+      const prevX = person.root.position.x;
+      const prevZ = person.root.position.z;
       const wrappedX = wrapCoord(prevX);
       const wrappedZ = wrapCoord(prevZ);
       if (wrappedX !== prevX || wrappedZ !== prevZ) {
-        const shiftX = wrappedX - prevX;
-        const shiftZ = wrappedZ - prevZ;
-        player.root.position.x = wrappedX;
-        player.root.position.z = wrappedZ;
-        cameraController.shiftBy(shiftX, shiftZ);
+        cameraController.shiftBy(wrappedX - prevX, wrappedZ - prevZ);
+        person.root.position.x = wrappedX;
+        person.root.position.z = wrappedZ;
       }
 
-      if (!isAiming && aimAlignTimer <= 0) {
-        playerTargetAngle = Math.atan2(moveX, moveZ);
+      if (!effectiveAiming && person.aimAlignTimer <= 0) {
+        person.targetYaw = Math.atan2(moveX, moveZ);
       }
     }
 
     if (!isSprinting && staminaRegenDelay <= 0) {
-      const regenRate = isMoving ? 10 : 18;
-      playerStamina = Math.min(100, playerStamina + regenRate * dt);
+      person.stamina = Math.min(100, person.stamina + (isMoving ? 10 : 18) * dt);
     }
 
-    hpFill.style.width = `${Math.round(playerHp)}%`;
-    hpText.textContent = String(Math.round(playerHp));
-    staminaFill.style.width = `${Math.round(playerStamina)}%`;
-    staminaText.textContent = String(Math.round(playerStamina));
+    hpFill.style.width = `${Math.round(person.hp)}%`;
+    hpText.textContent = String(Math.round(person.hp));
+    staminaFill.style.width = `${Math.round(person.stamina)}%`;
+    staminaText.textContent = String(Math.round(person.stamina));
 
-    // Física do pulo + colisão + escalada em blocos (até 3 blocos = altura do player)
-    const colliders: ColliderBody[] = [
-      { position: npc.root.position, radius: 0.42, blocks: 3, isStatic: true },
-      { position: npcMan.root.position, radius: 0.42, blocks: 3, isStatic: true },
-    ];
-    if (spiderRobot.isAlive) {
+    // Estado 'carrying' (R)
+    person.state = carriedObject ? 'carrying' : !person.isGrounded ? 'jumping' : isMoving ? 'moving' : 'idle';
+    person.rig.setCarrying(Boolean(carriedObject));
+    if (carriedObject) {
+      if (carriedObject.obj instanceof SpiderBot && !carriedObject.obj.robot.hasCollision) {
+        carriedObject = null;
+      } else {
+        carriedObject.obj.root.position.set(
+          person.root.position.x,
+          person.root.position.y + 1.65,
+          person.root.position.z,
+        );
+      }
+    }
+
+    // Colisão alinhada 100% ao modelo 3D real
+    const colliders: ColliderBody[] = [];
+    for (const node of engineNodes) {
+      if (!node.collider.enabled || node === person || !node.root.visible) continue;
+      if (carriedObject?.obj === node) continue;
+      if (node instanceof SpiderBot && !node.robot.hasCollision) continue;
       colliders.push({
-        position: spiderRobot.root.position,
-        radius: 0.62,
-        blocks: 1,
-        climbable: true,
+        position: node.root.position,
+        radius: node.collider.radius,
+        blocks: node.collider.blocks,
+        mesh: node.root,
+        climbable: node.collider.climbable,
+        isStatic: node.collider.isStatic,
       });
     }
     for (const peer of remotePeers.values()) {
-      colliders.push({ position: peer.character.root.position, radius: 0.42, blocks: 3, isStatic: true });
+      colliders.push({
+        position: peer.character.root.position,
+        radius: 0.42,
+        blocks: 3,
+        mesh: peer.character.root,
+        isStatic: true,
+      });
     }
 
-    player.getMuzzleWorldPosition(tmpMuzzle);
+    person.rig.getMuzzleWorldPosition(tmpMuzzle);
     const { supportY, climbToY } = resolvePlayerCollisions(
-      player.root.position,
+      person.root.position,
       0.42,
-      playerVy,
+      person.vy,
       isMoving,
       colliders,
-      tmpMuzzle,
+      person.hasEquippedWeapon() ? tmpMuzzle : undefined,
       0.16,
     );
 
     if (attachedCollider) {
-      // Fixado em cima do objeto (acompanha o objeto mesmo se ele se mover)
-      player.root.position.x = attachedCollider.position.x + attachOffsetX;
-      player.root.position.z = attachedCollider.position.z + attachOffsetZ;
-      player.root.position.y = attachedCollider.blocks * BLOCK_HEIGHT;
-      player.setClimbing(false);
-      isGrounded = true;
+      person.root.position.x = attachedCollider.position.x + attachOffsetX;
+      person.root.position.z = attachedCollider.position.z + attachOffsetZ;
+      person.root.position.y = attachedCollider.blocks * BLOCK_HEIGHT;
+      person.rig.setClimbing(false);
+      person.isGrounded = true;
     } else if (climbToY !== null) {
-      // Escalada suave até o topo do bloco
-      player.root.position.y = THREE.MathUtils.lerp(
-        player.root.position.y,
+      person.root.position.y = THREE.MathUtils.lerp(
+        person.root.position.y,
         climbToY + 0.02,
         1 - Math.exp(-16 * dt),
       );
-      playerVy = Math.max(0, playerVy * 0.5);
-      isGrounded = false;
-    } else if (player.root.position.y > supportY || playerVy > 0) {
-      isGrounded = false;
-      playerVy -= 24.5 * dt;
-      player.root.position.y += playerVy * dt;
-      if (player.root.position.y <= supportY) {
-        player.root.position.y = supportY;
-        playerVy = 0;
-        isGrounded = true;
+      person.vy = Math.max(0, person.vy * 0.5);
+      person.isGrounded = false;
+    } else if (person.root.position.y > supportY || person.vy > 0) {
+      person.isGrounded = false;
+      person.vy -= 24.5 * dt;
+      person.root.position.y += person.vy * dt;
+      if (person.root.position.y <= supportY) {
+        person.root.position.y = supportY;
+        person.vy = 0;
+        person.isGrounded = true;
       }
     } else {
-      player.root.position.y = supportY;
-      isGrounded = true;
+      person.root.position.y = supportY;
+      person.isGrounded = true;
     }
 
-    // Disparo
-    if (isFiring && fireCooldown <= 0) {
-      fireWeapon();
+    // Ataque (atirar se tiver arma, ou soco sem arma; bloqueado se estiver carregando objeto)
+    const wantsAttack = isFiring || touchControls.state.isFiring;
+    if (wantsAttack && person.fireCooldown <= 0 && !carriedObject) {
+      performPersonAttack(person, targets);
     }
 
-    player.setAimPitch(cameraController.pitch);
-    // Torção sutil do torso e cabeça quando a câmera olha para trás em 3ª pessoa
-    if (cameraController.mode === 'third_person' && !isAiming && !isFiring && aimAlignTimer <= 0) {
-      let twist = ((cameraController.yaw + Math.PI - player.root.rotation.y + Math.PI) % (Math.PI * 2)) - Math.PI;
+    person.rig.setAimPitch(cameraController.pitch);
+    if (cameraController.mode === 'third_person' && !effectiveAiming && !wantsAttack && person.aimAlignTimer <= 0) {
+      let twist = ((cameraController.yaw + Math.PI - person.root.rotation.y + Math.PI) % (Math.PI * 2)) - Math.PI;
       if (twist < -Math.PI) twist += Math.PI * 2;
-      player.setLookTwist(twist);
+      person.rig.setLookTwist(twist);
     } else {
-      player.setLookTwist(0);
+      person.rig.setLookTwist(0);
     }
 
-    // Só vira para o ponto de mira ao atirar ou mirar (botão direito); fora isso, câmera livre
-    if (cameraController.mode === 'first_person' || isAiming || aimAlignTimer > 0) {
-      player.root.rotation.y = lerpAngle(
-        player.root.rotation.y,
+    if (cameraController.mode === 'first_person' || effectiveAiming || person.aimAlignTimer > 0) {
+      person.root.rotation.y = lerpAngle(
+        person.root.rotation.y,
         cameraController.yaw + Math.PI,
         1 - Math.exp(-24 * dt),
       );
     } else {
-      player.root.rotation.y = lerpAngle(
-        player.root.rotation.y,
-        playerTargetAngle,
+      person.root.rotation.y = lerpAngle(
+        person.root.rotation.y,
+        person.targetYaw,
         1 - Math.exp(-14 * dt),
       );
     }
+
+    moveSpeedRatio = !isMoving ? 0 : isSprinting ? 1.55 : 1;
+  } else if (isPlaying && carriedObject?.obj !== person && person.root.visible) {
+    // --- IA NPCs (mesma base Pessoa, controlada por IA) ---
+    person.rig.setCarrying(false);
+
+    if (person.aiMode === 'police') {
+      const targetBot = engineNodes.find(
+        (n): n is SpiderBot => n instanceof SpiderBot && n.isAlive && n.root.visible,
+      );
+      if (targetBot) {
+        const sdx = targetBot.root.position.x - person.root.position.x;
+        const sdz = targetBot.root.position.z - person.root.position.z;
+        const sDist = Math.hypot(sdx, sdz);
+
+        if (sDist < 18) {
+          person.root.rotation.y = lerpAngle(person.root.rotation.y, Math.atan2(sdx, sdz), 1 - Math.exp(-8 * dt));
+          const hasWpn = person.hasEquippedWeapon();
+          person.rig.setAiming(hasWpn);
+
+          // Sem arma: precisa chegar perto para dar soco! Com arma: mantém distância de tiro.
+          const engageDist = hasWpn ? 7.5 : 1.7;
+          if (sDist > engageDist) {
+            const step = (hasWpn ? 2.6 : 3.4) * dt;
+            person.root.position.x += (sdx / sDist) * step;
+            person.root.position.z += (sdz / sDist) * step;
+            moveSpeedRatio = hasWpn ? 0.65 : 0.9;
+            person.state = 'moving';
+          } else {
+            person.state = 'attacking';
+          }
+
+          if (person.fireCooldown <= 0 && (hasWpn ? sDist < 16 : sDist <= 2.1)) {
+            const aimSpot = new THREE.Vector3(
+              targetBot.root.position.x,
+              targetBot.root.position.y + 0.55,
+              targetBot.root.position.z,
+            );
+            performPersonAttack(person, targets, aimSpot);
+          }
+        } else {
+          person.rig.setAiming(false);
+          person.state = 'idle';
+        }
+      } else {
+        person.rig.setAiming(false);
+        const patrolX = person.homePos.x + Math.cos(elapsed * 0.45) * 3.0;
+        const patrolZ = person.homePos.z + Math.sin(elapsed * 0.45) * 3.0;
+        const pdx = patrolX - person.root.position.x;
+        const pdz = patrolZ - person.root.position.z;
+        const pDist = Math.hypot(pdx, pdz);
+        if (pDist > 0.2) {
+          person.root.rotation.y = lerpAngle(person.root.rotation.y, Math.atan2(pdx, pdz), 1 - Math.exp(-5 * dt));
+          person.root.position.x += (pdx / pDist) * 1.8 * dt;
+          person.root.position.z += (pdz / pDist) * 1.8 * dt;
+          moveSpeedRatio = 0.45;
+          person.state = 'moving';
+        } else {
+          person.state = 'idle';
+        }
+      }
+    } else if (person.aiMode === 'civilian') {
+      person.rig.setAiming(false);
+      const dx = activePlayer.root.position.x - person.root.position.x;
+      const dz = activePlayer.root.position.z - person.root.position.z;
+      if (Math.hypot(dx, dz) < 12) {
+        person.root.rotation.y = lerpAngle(person.root.rotation.y, Math.atan2(dx, dz), 1 - Math.exp(-4 * dt));
+      }
+    } else {
+      person.rig.setAiming(false);
+    }
+
+    // Física / Rigidbody contínua para todos os NPCs (gravidade + pulo sem pernas)
+    const hasLegs = person.rig.leftLeg.visible || person.rig.rightLeg.visible;
+    if (!hasLegs && moveSpeedRatio > 0.05 && person.isGrounded) {
+      person.vy = 5.2;
+      person.isGrounded = false;
+    }
+    if (person.root.position.y > 0 || person.vy > 0) {
+      person.isGrounded = false;
+      person.vy -= 24.5 * dt;
+      person.root.position.y += person.vy * dt;
+      if (person.root.position.y <= 0) {
+        person.root.position.y = 0;
+        person.vy = 0;
+        person.isGrounded = true;
+      }
+    }
   } else {
+    person.rig.setAiming(false);
+  }
+
+  person.rig.updateAnimation(elapsed + (person.id === 'police' ? 1.1 : 0), moveSpeedRatio, person.isGrounded, dt);
+  return { isMoving, isSprinting };
+}
+
+function gameLoop(now: number): void {
+  requestAnimationFrame(gameLoop);
+
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+  elapsed += dt;
+  staminaRegenDelay = Math.max(0, staminaRegenDelay - dt);
+
+  const activePlayer = getControlledPerson();
+  if (!isPlaying && appMode !== 'editor') {
     cameraController.yaw = Math.sin(elapsed * 0.25) * 0.45;
   }
 
-  // Mantém NPC e Robô Aranha na posição mais próxima do jogador no mundo contínuo (sem teleporte visual)
-  npc.root.position.x = nearestWrappedCoord(npc.root.position.x, player.root.position.x);
-  npc.root.position.z = nearestWrappedCoord(npc.root.position.z, player.root.position.z);
-  npcMan.root.position.x = nearestWrappedCoord(npcMan.root.position.x, player.root.position.x);
-  npcMan.root.position.z = nearestWrappedCoord(npcMan.root.position.z, player.root.position.z);
-  spiderRobot.root.position.x = nearestWrappedCoord(
-    spiderRobot.root.position.x,
-    player.root.position.x,
-  );
-  spiderRobot.root.position.z = nearestWrappedCoord(
-    spiderRobot.root.position.z,
-    player.root.position.z,
-  );
+  const targets = buildHitTargets();
 
-  // NPC olha suavemente na direção do jogador quando próximo
-  const toPlayerX = player.root.position.x - npc.root.position.x;
-  const toPlayerZ = player.root.position.z - npc.root.position.z;
-  const distToNpc = Math.hypot(toPlayerX, toPlayerZ);
-  if (distToNpc < 14) {
-    const npcTargetYaw = Math.atan2(toPlayerX, toPlayerZ);
-    npc.root.rotation.y = lerpAngle(npc.root.rotation.y, npcTargetYaw, 1 - Math.exp(-5 * dt));
+  // Envolve entidades no mundo contínuo sem cortes
+  for (const node of engineNodes) {
+    if (node instanceof Character && node !== activePlayer && carriedObject?.obj !== node) {
+      node.root.position.x = nearestWrappedCoord(node.root.position.x, activePlayer.root.position.x);
+      node.root.position.z = nearestWrappedCoord(node.root.position.z, activePlayer.root.position.z);
+    }
   }
-  npc.root.rotation.x = npcFlinchTimer > 0 ? Math.sin(npcFlinchTimer * 40) * 0.14 : 0;
 
-  const animSpeed = !isMoving ? 0 : isSprinting ? 1.55 : 1;
-  player.updateAnimation(elapsed, animSpeed, isGrounded, dt);
-  npc.updateAnimation(elapsed + 1.1, 0, true, dt);
-  npcMan.updateAnimation(elapsed + 2.2, 0, true, dt);
-  cameraController.update(player.root.position, dt, elapsed, isMoving);
-  planetCurvatureUniforms.uPlanetOrigin.value.copy(player.root.position);
-  world.update(elapsed, cameraController.camera.position);
+  let playerMoving = false;
+  let playerSprinting = false;
 
-  tmpNpcCenter.set(npc.root.position.x, npc.root.position.y + 0.85, npc.root.position.z);
-  tmpSpiderCenter.set(
-    spiderRobot.root.position.x,
-    spiderRobot.root.position.y + 0.62,
-    spiderRobot.root.position.z,
-  );
+  // Atualiza TODAS as Pessoas (Player + Policial + Civil + NPCs extras) pelo mesmo módulo Pessoa!
+  for (const node of engineNodes) {
+    if (node instanceof Person) {
+      const res = updatePersonEntity(node, dt, targets, activePlayer);
+      if (node === activePlayer) {
+        playerMoving = res.isMoving;
+        playerSprinting = res.isSprinting;
+      }
+    }
+  }
 
+  // Executa VisualScript (blocos) em nós customizados / modo custom_blocks
   if (isPlaying) {
-    spiderRobot.update(
-      dt,
-      elapsed,
-      player.root.position,
-      (dmg) => {
-        playerHp = Math.max(0, playerHp - dmg);
-        if (playerHp <= 0) {
-          playerHp = 100;
-          player.root.position.set(0, 0, 6);
+    const findNodeTarget = (idOrName: string): THREE.Object3D | null => {
+      const lower = idOrName.toLowerCase();
+      const found = engineNodes.find(
+        (n) => n.id.toLowerCase() === lower || n.name.toLowerCase() === lower,
+      );
+      return found ? found.root : null;
+    };
+    for (const node of engineNodes) {
+      if (node.nodeType === 'World' || node.nodeType === 'Camera3D') continue;
+      if (node instanceof Character && node.aiMode === 'player') continue;
+      const runBlocks =
+        node.nodeType === 'Prop3D' ||
+        node.id.startsWith('npc_') ||
+        node.id.startsWith('spider_') ||
+        (node instanceof Character && node.aiMode === 'custom_blocks');
+      if (!runBlocks) continue;
+
+      executeNodeBlocks(node.id, node.root, node.blocks, {
+        dt,
+        elapsed,
+        findTarget: findNodeTarget,
+        shootAt: (source, target, damage) => {
+          if (node instanceof Person && !node.hasEquippedWeapon()) {
+            node.rig.triggerPunch();
+            return;
+          }
+          const origin = source.position.clone().add(new THREE.Vector3(0, 1.0, 0));
+          const dir = target.position.clone().add(new THREE.Vector3(0, 0.75, 0)).sub(origin).normalize();
+          projectileSystem.spawnShot(origin, dir, 1, 0.02, 28, '#f59e0b', damage, hitTargetMap.get(node.id));
+        },
+        setAI: (ai) => {
+          if (node instanceof Character) node.aiMode = ai as AIMode;
+        },
+        setWeapon: (w) => {
+          if (node instanceof Person) node.setWeapon(w as WeaponId | 'none');
+        },
+        log: (m) => engineEditor.logOutput(m),
+      });
+    }
+  }
+
+  // Física / Rigidbody própria de cada objeto (Props, Sub-objetos) durante o Play
+  if (isPlaying) {
+    for (const node of engineNodes) {
+      if (node instanceof PropObject && node.physics.enabled && carriedObject?.obj !== node && node.root.visible) {
+        if (node.root.position.y > 0.55 || node.physics.vy > 0) {
+          node.physics.isGrounded = false;
+          node.physics.vy -= node.physics.gravity * dt;
+          node.root.position.y += node.physics.vy * dt;
+          if (node.root.position.y <= 0.55) {
+            node.root.position.y = 0.55;
+            node.physics.vy = 0;
+            node.physics.isGrounded = true;
+          }
         }
-      },
-      (origin, dir) => {
-        projectileSystem.spawnShot(origin, dir, 1, 0.02, 26, '#ff2b24', 6, hitTargets[1]);
-      },
-    );
+      }
+    }
+  }
+
+  // Atualiza todos os SpiderBots (Objeto -> Personagem -> Bot -> Spider Bot)
+  for (const node of engineNodes) {
+    if (!(node instanceof SpiderBot)) continue;
+    const isCarried = carriedObject?.obj === node;
+    if (isPlaying && !isCarried && node.aiMode === 'spider_bot' && node.root.visible) {
+      const targetChar = activePlayer;
+      node.robot.update(
+        dt,
+        elapsed,
+        targetChar.root.position,
+        (dmg) => {
+          targetChar.takeDamage(dmg);
+          if (!targetChar.isAlive) {
+            targetChar.setHp(targetChar.maxHp);
+            targetChar.root.position.copy(targetChar.homePos);
+          }
+        },
+        (origin, dir) => {
+          projectileSystem.spawnShot(origin, dir, 1, 0.02, 26, '#ff2b24', 6, hitTargetMap.get(node.id));
+        },
+      );
+      node.syncFromRobot();
+      if (!node.isAlive) {
+        removeDeadObject(node);
+      }
+    } else if (appMode === 'project_manager' && node.root.visible) {
+      node.robot.update(dt, elapsed, policeNode.root.position, () => {});
+      node.syncFromRobot();
+      if (!node.isAlive) {
+        removeDeadObject(node);
+      }
+    }
+  }
+
+  // Câmera & Curvatura Planetária
+  if (appMode === 'editor') {
+    viewportControls.update(dt);
+    planetCurvatureUniforms.uPlanetOrigin.value.copy(viewportControls.camera.position);
+    world.update(elapsed, viewportControls.camera.position);
   } else {
-    spiderRobot.update(dt, elapsed, npc.root.position, () => {});
+    cameraController.update(activePlayer.root.position, dt, elapsed, playerMoving);
+    planetCurvatureUniforms.uPlanetOrigin.value.copy(activePlayer.root.position);
+    world.update(elapsed, cameraController.camera.position);
   }
 
   // Atualiza jogadores remotos na rede local
@@ -768,28 +1404,31 @@ function gameLoop(now: number): void {
   multiplayer.tick(
     dt,
     {
-      x: player.root.position.x,
-      y: player.root.position.y,
-      z: player.root.position.z,
-      rotY: player.root.rotation.y,
-      weapon: activeWeapon,
+      x: activePlayer.root.position.x,
+      y: activePlayer.root.position.y,
+      z: activePlayer.root.position.z,
+      rotY: activePlayer.root.rotation.y,
+      weapon: activePlayer.weapon === 'none' ? 'pistol' : activePlayer.weapon,
       aiming: isAiming,
       aimPitch: cameraController.pitch,
-      moving: isMoving,
-      sprinting: isSprinting,
-      grounded: isGrounded,
+      moving: playerMoving,
+      sprinting: playerSprinting,
+      grounded: activePlayer.isGrounded,
     },
     {
-      x: spiderRobot.root.position.x,
-      z: spiderRobot.root.position.z,
-      rotY: spiderRobot.root.rotation.y,
-      hp: spiderRobot.hp,
-      isAlive: spiderRobot.isAlive,
+      x: spiderNode.root.position.x,
+      z: spiderNode.root.position.z,
+      rotY: spiderNode.root.rotation.y,
+      hp: spiderNode.hp,
+      isAlive: spiderNode.isAlive,
     },
   );
 
-  projectileSystem.update(dt, hitTargets);
-  gameRenderer.render(scene, cameraController.camera);
+  projectileSystem.update(dt, targets);
+  gameRenderer.render(
+    scene,
+    appMode === 'editor' ? viewportControls.camera : cameraController.camera,
+  );
 }
 
 requestAnimationFrame(gameLoop);

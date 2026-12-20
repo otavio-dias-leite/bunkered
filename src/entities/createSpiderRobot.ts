@@ -30,6 +30,8 @@ export interface SpiderRobot {
   hp: number;
   maxHp: number;
   isAlive: boolean;
+  hasCollision: boolean;
+  syncHpBar: () => void;
   takeDamage: (amount: number) => void;
   update: (
     dt: number,
@@ -209,22 +211,13 @@ export function createSpiderRobot(): SpiderRobot {
     hp: 100,
     maxHp: 100,
     isAlive: true,
+    hasCollision: true,
+    syncHpBar: () => {},
     takeDamage: () => {},
     update: () => {},
   };
 
-  // Feixe de laser contínuo saindo do olho
-  const laserBeamGeo = new THREE.CylinderGeometry(0.035, 0.035, 1, 8);
-  laserBeamGeo.translate(0, 0.5, 0);
-  laserBeamGeo.rotateX(Math.PI / 2);
-  const laserBeamMat = new THREE.MeshBasicMaterial({
-    color: '#ff2b24',
-    transparent: true,
-    opacity: 0.88,
-  });
-  const laserBeamMesh = new THREE.Mesh(laserBeamGeo, laserBeamMat);
-  laserBeamMesh.visible = false;
-  root.add(laserBeamMesh);
+  // Laser do olho disparado como tiro de partícula (sem modelo 3D)
 
   let hitFlashTimer = 0;
   let attackCooldown = 0;
@@ -250,23 +243,65 @@ export function createSpiderRobot(): SpiderRobot {
     [8.0, 5.5],
   ];
 
+  // Partículas de explosão ao sumir
+  interface ExplosionParticle {
+    mesh: THREE.Mesh;
+    vel: THREE.Vector3;
+    life: number;
+    maxLife: number;
+  }
+  const explosionParticles: ExplosionParticle[] = [];
+  const particleGeo = new THREE.BoxGeometry(0.14, 0.14, 0.14);
+  const particleColors = ['#ff5522', '#ffaa22', '#ffdd44', '#444b57', '#ff2200'];
+  let exploded = false;
+
+  const spawnExplosion = (origin: THREE.Vector3): void => {
+    for (let i = 0; i < 28; i++) {
+      const color = particleColors[i % particleColors.length];
+      const pMat = new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 1,
+      });
+      const mesh = new THREE.Mesh(particleGeo, pMat);
+      mesh.position.copy(origin);
+      mesh.scale.setScalar(0.6 + Math.random() * 1.1);
+      root.add(mesh);
+
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.random() * Math.PI * 0.65;
+      const speed = 3.2 + Math.random() * 5.8;
+      const vel = new THREE.Vector3(
+        Math.sin(phi) * Math.cos(theta) * speed,
+        Math.cos(phi) * speed + 2.2,
+        Math.sin(phi) * Math.sin(theta) * speed,
+      );
+      const maxLife = 0.55 + Math.random() * 0.5;
+      explosionParticles.push({ mesh, vel, life: maxLife, maxLife });
+    }
+  };
+
+  robot.syncHpBar = (): void => {
+    const ratio = Math.max(0.001, robot.hp / robot.maxHp);
+    hpFill.scale.x = ratio;
+    hpFill.position.x = -(1 - ratio) * 0.42;
+    hpBarGroup.visible = robot.isAlive;
+  };
+
   robot.takeDamage = (amount: number): void => {
     if (!robot.isAlive) return;
     robot.hp = Math.max(0, robot.hp - amount);
     hitFlashTimer = 0.11;
-
-    const ratio = Math.max(0.001, robot.hp / robot.maxHp);
-    hpFill.scale.x = ratio;
-    hpFill.position.x = -(1 - ratio) * 0.42;
+    robot.syncHpBar();
 
     if (robot.hp <= 0) {
       robot.isAlive = false;
+      exploded = false;
       deathVariant = pickNonRepeating(deathVariant, 5);
       deathVy = 2.6;
       const angle = Math.random() * Math.PI * 2;
       deathVx = Math.cos(angle) * 1.8;
       deathVz = Math.sin(angle) * 1.8;
-      laserBeamMesh.visible = false;
       laserActiveTimer = 0;
       respawnTimer = 3.5;
       hpBarGroup.visible = false;
@@ -283,6 +318,25 @@ export function createSpiderRobot(): SpiderRobot {
     attackCooldown = Math.max(0, attackCooldown - dt);
     laserCooldown = Math.max(0, laserCooldown - dt);
 
+    // Atualiza partículas de explosão ativas
+    for (let i = explosionParticles.length - 1; i >= 0; i--) {
+      const p = explosionParticles[i];
+      p.life -= dt;
+      if (p.life <= 0) {
+        root.remove(p.mesh);
+        (p.mesh.material as THREE.Material).dispose();
+        explosionParticles.splice(i, 1);
+        continue;
+      }
+      p.vel.y -= 16 * dt;
+      p.mesh.position.addScaledVector(p.vel, dt);
+      p.mesh.rotation.x += 6 * dt;
+      p.mesh.rotation.y += 5 * dt;
+      const alpha = Math.max(0, p.life / p.maxLife);
+      (p.mesh.material as THREE.MeshBasicMaterial).opacity = alpha;
+      p.mesh.scale.setScalar(0.4 + alpha * 0.9);
+    }
+
     if (hitFlashTimer > 0) {
       hitFlashTimer -= dt;
       mat.emissive.set('#ff6a33');
@@ -294,7 +348,6 @@ export function createSpiderRobot(): SpiderRobot {
 
     if (!robot.isAlive) {
       respawnTimer -= dt;
-      laserBeamMesh.visible = false;
 
       // Física básica de rigidbody + pernas moles ao morrer (sem girar)
       deathVy -= 19.5 * dt;
@@ -320,12 +373,23 @@ export function createSpiderRobot(): SpiderRobot {
         leg.kneePivot.rotation.x = THREE.MathUtils.lerp(leg.kneePivot.rotation.x, 0.65, 1 - Math.exp(-6 * dt));
       }
 
+      // Explode com partículas e só então desliga a colisão e some
+      if (!exploded && respawnTimer <= 1.7) {
+        exploded = true;
+        bodyGroup.visible = false;
+        robot.hasCollision = false;
+        spawnExplosion(new THREE.Vector3(0, 0.08, 0));
+      }
+
       if (respawnTimer <= 0) {
         spawnIndex = (spawnIndex + 1) % spawnPoints.length;
         const [sx, sz] = spawnPoints[spawnIndex];
         root.position.set(sx, 0, sz);
         robot.hp = robot.maxHp;
         robot.isAlive = true;
+        robot.hasCollision = true;
+        exploded = false;
+        bodyGroup.visible = true;
         hpFill.scale.x = 1;
         hpFill.position.x = 0;
         hpBarGroup.visible = true;
@@ -386,24 +450,16 @@ export function createSpiderRobot(): SpiderRobot {
       const eyeWorld = new THREE.Vector3();
       eyePod.getWorldPosition(eyeWorld);
       const targetWorld = new THREE.Vector3(playerPos.x, playerPos.y + 0.85, playerPos.z);
-      const beamDist = eyeWorld.distanceTo(targetWorld);
-
-      laserBeamMesh.visible = true;
-      laserBeamMesh.position.copy(root.worldToLocal(eyeWorld.clone()));
-      laserBeamMesh.lookAt(targetWorld);
-      laserBeamMesh.scale.set(1, 1, beamDist);
       eyeGlowMat.emissiveIntensity = 3.2;
 
       if (laserDamageTick <= 0 && dist < 14.5) {
-        laserDamageTick = 0.25;
+        laserDamageTick = 0.22;
         onDealDamage(3);
+        if (onShootLaser) {
+          const dir = targetWorld.clone().sub(eyeWorld).normalize();
+          onShootLaser(eyeWorld, dir);
+        }
       }
-      if (onShootLaser && Math.random() < 0.15) {
-        const dir = targetWorld.clone().sub(eyeWorld).normalize();
-        onShootLaser(eyeWorld, dir);
-      }
-    } else {
-      laserBeamMesh.visible = false;
     }
 
     // 5 animações de ataque (incluindo ataque com garras p/ cima em quem está montado nele)

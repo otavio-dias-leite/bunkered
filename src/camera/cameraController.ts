@@ -1,7 +1,5 @@
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { createWeaponMesh, type WeaponId, type WeaponModel } from '../entities/weapons';
-import { addSmoothCartoonOutline } from '../render/textureAtlas';
+import type { WeaponId } from '../entities/weapons';
 
 export type CameraMode = 'third_person' | 'first_person';
 
@@ -14,11 +12,6 @@ export class CameraController {
 
   private smoothPos = new THREE.Vector3(0.68, 1.8, 7.1);
   private smoothLook = new THREE.Vector3(0.68, 1.35, -14);
-  private viewModelGroup: THREE.Group;
-  private weaponMount: THREE.Group;
-  private currentViewWeapon: WeaponModel | null = null;
-  private swayX = 0;
-  private swayY = 0;
   private recoilZ = 0;
   private isAiming = false;
   private snapNextFrame = true;
@@ -34,48 +27,19 @@ export class CameraController {
     this.smoothLook.z += dz;
   }
 
-  constructor(fov = 56, initialWeapon: WeaponId = 'emp_carbine') {
+  constructor(fov = 56, _initialWeapon: WeaponId = 'emp_carbine') {
     this.camera = new THREE.PerspectiveCamera(
       fov,
       window.innerWidth / Math.max(1, window.innerHeight),
       0.08,
       180,
     );
-
-    // Viewmodel para 1ª Pessoa (manga da jaqueta vermelha + luva sem dedos escura)
-    this.viewModelGroup = new THREE.Group();
-    const armMesh = new THREE.Mesh(
-      new RoundedBoxGeometry(0.11, 0.11, 0.28, 3, 0.03),
-      new THREE.MeshStandardMaterial({ color: '#b53328', roughness: 0.72 }),
-    );
-    armMesh.position.set(0.03, -0.05, 0.16);
-    addSmoothCartoonOutline(armMesh, 0.01);
-
-    const handMesh = new THREE.Mesh(
-      new RoundedBoxGeometry(0.1, 0.1, 0.12, 3, 0.03),
-      new THREE.MeshStandardMaterial({ color: '#262a30', roughness: 0.72 }),
-    );
-    handMesh.position.set(0.02, -0.02, 0.02);
-    addSmoothCartoonOutline(handMesh, 0.01);
-
-    this.weaponMount = new THREE.Group();
-    this.weaponMount.rotation.y = Math.PI;
-    this.weaponMount.position.set(0, 0.02, 0.05);
-
-    this.viewModelGroup.add(armMesh, handMesh, this.weaponMount);
-    this.viewModelGroup.position.set(0.28, -0.24, -0.45);
-    this.viewModelGroup.visible = false;
-
-    this.setWeapon(initialWeapon);
-    this.camera.add(this.viewModelGroup);
+    this.camera.layers.enable(0);
+    this.camera.layers.enable(1);
   }
 
-  setWeapon(id: WeaponId): void {
-    if (this.currentViewWeapon) {
-      this.weaponMount.remove(this.currentViewWeapon.group);
-    }
-    this.currentViewWeapon = createWeaponMesh(id);
-    this.weaponMount.add(this.currentViewWeapon.group);
+  setWeapon(_id: WeaponId): void {
+    // Sem arma imaginária na câmera: usa sempre a arma real do personagem no mundo
   }
 
   triggerRecoil(amount: number): void {
@@ -84,9 +48,6 @@ export class CameraController {
 
   getFirstPersonMuzzleWorldPosition(out: THREE.Vector3): THREE.Vector3 {
     this.camera.updateMatrixWorld(true);
-    if (this.currentViewWeapon) {
-      return this.currentViewWeapon.muzzleAnchor.getWorldPosition(out);
-    }
     return this.camera.getWorldPosition(out);
   }
 
@@ -111,12 +72,12 @@ export class CameraController {
     if (this.mode === 'first_person') {
       this.pitch = THREE.MathUtils.clamp(this.pitch, -1.2, 1.2);
       this.camera.fov = 68;
-      this.viewModelGroup.visible = true;
+      this.camera.layers.disable(1);
     } else {
       this.pitch = THREE.MathUtils.clamp(this.pitch, -1.52, 1.52);
       this.distance = Math.max(2.2, this.distance);
       this.camera.fov = 56;
-      this.viewModelGroup.visible = false;
+      this.camera.layers.enable(1);
     }
     this.camera.updateProjectionMatrix();
     return this.mode;
@@ -127,9 +88,6 @@ export class CameraController {
     const minPitch = this.mode === 'first_person' ? -1.52 : -1.52;
     const maxPitch = this.mode === 'first_person' ? 1.52 : 1.52;
     this.pitch = THREE.MathUtils.clamp(this.pitch - dy * sensitivity, minPitch, maxPitch);
-
-    this.swayX = THREE.MathUtils.clamp(this.swayX - dx * 0.0007, -0.04, 0.04);
-    this.swayY = THREE.MathUtils.clamp(this.swayY + dy * 0.0007, -0.03, 0.03);
   }
 
   addZoomDelta(wheelDeltaY: number): { modeChanged: boolean; mode: CameraMode } {
@@ -171,7 +129,6 @@ export class CameraController {
 
     if (this.mode === 'first_person') {
       const bobY = isMoving ? Math.sin(time * 11) * 0.035 : Math.sin(time * 2.2) * 0.006;
-      const bobX = isMoving ? Math.cos(time * 5.5) * 0.02 : 0;
 
       const eyePos = new THREE.Vector3(
         targetPosition.x,
@@ -189,14 +146,6 @@ export class CameraController {
 
       const euler = new THREE.Euler(this.pitch, this.yaw, 0, 'YXZ');
       this.camera.quaternion.setFromEuler(euler);
-
-      this.swayX = THREE.MathUtils.lerp(this.swayX, 0, 1 - Math.exp(-10 * dt));
-      this.swayY = THREE.MathUtils.lerp(this.swayY, 0, 1 - Math.exp(-10 * dt));
-      this.viewModelGroup.position.set(
-        0.28 + this.swayX + bobX * 0.5,
-        -0.24 + this.swayY + bobY * 0.4,
-        -0.44 + this.recoilZ,
-      );
       return;
     }
 

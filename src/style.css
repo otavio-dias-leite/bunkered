@@ -116,10 +116,12 @@ body,
 .hud-status {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 10px 12px;
-  background: rgba(13, 16, 19, 0.72);
-  border: 1px solid #3e4957;
+  gap: 7px;
+  padding: 12px 14px;
+  background: linear-gradient(180deg, rgba(30, 36, 46, 0.94), rgba(18, 22, 29, 0.94));
+  border: 2.5px solid #0b0e14;
+  border-radius: 12px;
+  box-shadow: 0 4px 0 #0b0e14, 0 10px 22px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
 .stat-row {
@@ -137,10 +139,12 @@ body,
 }
 
 .stat-track {
-  width: 140px;
-  height: 9px;
-  background: #14181f;
-  border: 1px solid #3e4957;
+  width: 146px;
+  height: 11px;
+  background: #10141b;
+  border: 2px solid #0b0e14;
+  border-radius: 999px;
+  box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.65);
   overflow: hidden;
 }
 
@@ -181,30 +185,39 @@ body,
 }
 
 .online-badge {
-  padding: 7px 11px;
+  padding: 8px 12px;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.08em;
   color: #5ee06e;
-  background: rgba(13, 16, 19, 0.8);
-  border: 1px solid #3e4957;
+  background: linear-gradient(180deg, rgba(28, 35, 44, 0.94), rgba(17, 21, 27, 0.94));
+  border: 2.5px solid #0b0e14;
+  border-radius: 10px;
+  box-shadow: 0 4px 0 #0b0e14, 0 8px 16px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 
 .hud-btn {
-  padding: 7px 12px;
+  padding: 8px 13px;
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.08em;
-  color: #e6edf2;
-  background: rgba(24, 29, 35, 0.85);
-  border: 1px solid #42d9e8;
+  color: #f1f5f9;
+  background: linear-gradient(180deg, #2b3545, #1d2430);
+  border: 2.5px solid #0b0e14;
+  border-radius: 10px;
+  box-shadow: 0 4px 0 #0b0e14, 0 8px 16px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.16);
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: transform 0.08s ease, background 0.15s ease, box-shadow 0.08s ease;
 }
 
 .hud-btn:hover {
-  background: #42d9e8;
-  color: #0d1013;
+  background: linear-gradient(180deg, #42d9e8, #28a6b5);
+  color: #0b0e14;
+}
+
+.hud-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #0b0e14, 0 4px 8px rgba(0, 0, 0, 0.4);
 }
 
 .crosshair {
@@ -235,11 +248,13 @@ body,
 }
 
 .hud-controls {
-  padding: 7px 12px;
+  padding: 8px 14px;
   font-size: 12px;
   font-weight: 600;
-  background: rgba(13, 16, 19, 0.74);
-  border: 1px solid #3e4957;
+  background: linear-gradient(180deg, rgba(28, 34, 44, 0.92), rgba(18, 22, 29, 0.92));
+  border: 2.5px solid #0b0e14;
+  border-radius: 10px;
+  box-shadow: 0 4px 0 #0b0e14, 0 8px 18px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.12);
   color: #d6e0ea;
 }
 
@@ -247,30 +262,31 @@ body,
   position: relative;
   z-index: 9;
   display: flex;
-  gap: 6px;
+  gap: 8px;
   pointer-events: auto;
 }
 
 .weapon-slot {
-  padding: 8px 12px;
+  padding: 8px 13px;
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.06em;
-  color: #c4cfd9;
-  background: rgba(13, 16, 19, 0.78);
-  border: 1px solid #3e4957;
+  color: #d6e0ea;
+  background: linear-gradient(180deg, #27303f, #1b212c);
+  border: 2.5px solid #0b0e14;
+  border-radius: 10px;
+  box-shadow: 0 4px 0 #0b0e14, 0 8px 16px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.14);
   cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+  transition: transform 0.08s ease, background 0.15s ease, color 0.15s ease;
 }
 
 .weapon-slot:hover {
-  border-color: #42d9e8;
+  background: linear-gradient(180deg, #334054, #242d3b);
 }
 
 .weapon-slot.active {
-  background: rgba(66, 217, 232, 0.22);
-  border-color: #42d9e8;
-  color: #ffffff;
+  background: linear-gradient(180deg, #42d9e8, #249eab);
+  color: #0b0e14;
 }
 
 /* Controles Touch / Mobile */
@@ -365,4 +381,34 @@ body,
     bottom: 14px;
     transform: translateX(-50%);
   }
+}
+
+/* Estilo Cartoon/Cel-Shaded unificado (contorno escuro + sombreado) para Engine & Project Manager */
+#godot-project-manager button,
+#godot-engine-editor button {
+  border: 2px solid #0b0e14 !important;
+  border-radius: 8px !important;
+  box-shadow: 0 3px 0 #0b0e14, 0 5px 12px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
+  transition: transform 0.07s ease, filter 0.12s ease !important;
+}
+
+#godot-project-manager button:hover,
+#godot-engine-editor button:hover {
+  filter: brightness(1.1);
+}
+
+#godot-project-manager button:active,
+#godot-engine-editor button:active {
+  transform: translateY(1.5px);
+  box-shadow: 0 1.5px 0 #0b0e14, 0 2px 6px rgba(0, 0, 0, 0.35) !important;
+}
+
+#godot-project-manager input,
+#godot-project-manager select,
+#godot-engine-editor input,
+#godot-engine-editor select,
+#godot-engine-editor textarea {
+  border: 2px solid #0b0e14 !important;
+  border-radius: 7px !important;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.45) !important;
 }
