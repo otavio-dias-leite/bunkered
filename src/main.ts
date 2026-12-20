@@ -379,10 +379,20 @@ btnMenu.addEventListener('click', () => {
 });
 
 for (const btn of weaponButtons) {
-  btn.addEventListener('click', () => {
+  const select = (): void => {
     const id = btn.dataset.weapon as WeaponId | undefined;
     if (id) selectWeapon(id);
-  });
+  };
+  btn.addEventListener('click', select);
+  btn.addEventListener(
+    'touchstart',
+    (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      select();
+    },
+    { passive: false },
+  );
 }
 
 canvas.addEventListener('mousedown', (e) => {

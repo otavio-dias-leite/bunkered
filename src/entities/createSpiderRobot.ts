@@ -117,12 +117,13 @@ export function createSpiderRobot(): SpiderRobot {
   antennaTip.position.set(-0.18, 0.65, -0.18);
   bodyGroup.add(antenna, antennaTip);
 
-  // 4 Pernas articuladas em X (FL, FR, BL, BR)
+  // 4 Pernas articuladas simétricas em X (1 em cada diagonal: FL, FR, BL, BR)
+  // Em Three.js, rotation.y = yaw aponta o eixo +Z local para (sin(yaw), 0, cos(yaw))
   const legDefs: Array<{ x: number; z: number; yaw: number; phase: number }> = [
-    { x: -0.36, z: 0.32, yaw: Math.PI * 0.72, phase: 0 },
-    { x: 0.36, z: 0.32, yaw: Math.PI * 0.28, phase: Math.PI },
-    { x: -0.36, z: -0.32, yaw: -Math.PI * 0.72, phase: Math.PI },
-    { x: 0.36, z: -0.32, yaw: -Math.PI * 0.28, phase: 0 },
+    { x: -0.36, z: 0.36, yaw: -Math.PI * 0.25, phase: 0 },       // FL (-X, +Z)
+    { x: 0.36, z: 0.36, yaw: Math.PI * 0.25, phase: Math.PI },  // FR (+X, +Z)
+    { x: -0.36, z: -0.36, yaw: -Math.PI * 0.75, phase: Math.PI }, // BL (-X, -Z)
+    { x: 0.36, z: -0.36, yaw: Math.PI * 0.75, phase: 0 },       // BR (+X, -Z)
   ];
 
   const upperGeo = createMappedRoundedBox(0.16, 0.16, 0.52, 0.045, ATLAS_SIZE, ATLAS_SIZE, {
@@ -237,6 +238,11 @@ export function createSpiderRobot(): SpiderRobot {
   let deathVx = 0;
   let deathVz = 0;
   let respawnTimer = 0;
+
+  const pickNonRepeating = (prev: number, count: number): number => {
+    const next = Math.floor(Math.random() * (count - 1));
+    return next >= prev ? next + 1 : next;
+  };
   let spawnIndex = 0;
   const spawnPoints: Array<[number, number]> = [
     [6.5, -6.5],
@@ -255,7 +261,7 @@ export function createSpiderRobot(): SpiderRobot {
 
     if (robot.hp <= 0) {
       robot.isAlive = false;
-      deathVariant = Math.floor(Math.random() * 5);
+      deathVariant = pickNonRepeating(deathVariant, 5);
       deathVy = 2.6;
       const angle = Math.random() * Math.PI * 2;
       deathVx = Math.cos(angle) * 1.8;
@@ -344,11 +350,21 @@ export function createSpiderRobot(): SpiderRobot {
       root.rotation.y += diff * (1 - Math.exp(-6 * dt));
     }
 
-    if (dist > 1.55 && dist < 24) {
+    if (dist > 1.05 && dist < 24) {
       isWalking = true;
       const moveSpeed = 2.65;
       root.position.x += (dx / dist) * moveSpeed * dt;
       root.position.z += (dz / dist) * moveSpeed * dt;
+
+      // Colisão do robô com o jogador (impede o robô de atravessar o player)
+      const newDx = root.position.x - playerPos.x;
+      const newDz = root.position.z - playerPos.z;
+      const newDist = Math.hypot(newDx, newDz);
+      const minSep = 1.04;
+      if (newDist < minSep && newDist > 0.001 && playerPos.y < 0.5) {
+        root.position.x = playerPos.x + (newDx / newDist) * minSep;
+        root.position.z = playerPos.z + (newDz / newDist) * minSep;
+      }
 
       // Raio laser contínuo dos olhos
       if (dist > 2.4 && dist < 14 && laserCooldown <= 0 && laserActiveTimer <= 0) {
@@ -359,7 +375,7 @@ export function createSpiderRobot(): SpiderRobot {
       const isMounted = playerPos.y > 0.35;
       attackCooldown = 1.2;
       attackAnimTimer = 0.44;
-      attackVariant = isMounted ? 4 : Math.floor(Math.random() * 4);
+      attackVariant = isMounted ? (attackVariant === 4 ? 5 : 4) : pickNonRepeating(attackVariant % 4, 4);
       onDealDamage(isMounted ? 18 : 10);
     }
 
@@ -394,13 +410,16 @@ export function createSpiderRobot(): SpiderRobot {
     if (attackAnimTimer > 0) {
       attackAnimTimer = Math.max(0, attackAnimTimer - dt);
       const t = 1 - attackAnimTimer / 0.44;
-      if (attackVariant === 4) {
-        // Garras para cima atingindo quem está montado nele
-        bodyGroup.rotation.x = THREE.MathUtils.lerp(bodyGroup.rotation.x, -0.45, 0.4);
-        legs[0].hipPivot.rotation.x = -1.15;
-        legs[1].hipPivot.rotation.x = -1.15;
-        legs[0].kneePivot.rotation.x = -0.6;
-        legs[1].kneePivot.rotation.x = -0.6;
+      if (attackVariant === 4 || attackVariant === 5) {
+        // Ataca algo na própria cabeça com 1 ou 2 braços dianteiros
+        const both = attackVariant === 4;
+        bodyGroup.rotation.x = THREE.MathUtils.lerp(bodyGroup.rotation.x, -0.4, 0.4);
+        legs[0].hipPivot.rotation.x = -1.42;
+        legs[0].kneePivot.rotation.x = -0.82;
+        if (both) {
+          legs[1].hipPivot.rotation.x = -1.42;
+          legs[1].kneePivot.rotation.x = -0.82;
+        }
       } else if (t < 0.45) {
         bodyGroup.rotation.x = THREE.MathUtils.lerp(bodyGroup.rotation.x, -0.32, 0.35);
         bodyGroup.rotation.z = THREE.MathUtils.lerp(
