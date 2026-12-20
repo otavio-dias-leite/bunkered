@@ -60,6 +60,7 @@ function localMultiplayerPlugin(): Plugin {
 }
 
 export default defineConfig({
+  base: './',
   plugins: [localMultiplayerPlugin()],
   server: {
     host: true,
