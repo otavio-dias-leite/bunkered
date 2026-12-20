@@ -366,3 +366,85 @@ body,
     transform: translateX(-50%);
   }
 }
+
+
+/* Download center */
+.btn-secondary {
+  width: 100%;
+  margin-top: 10px;
+  padding: 12px 18px;
+  color: #dce8ed;
+  background: rgba(13, 16, 19, 0.75);
+  border: 1px solid #53616d;
+  font: 700 13px 'Oxanium', sans-serif;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+.btn-secondary:hover { border-color: #42d9e8; background: rgba(66, 217, 232, 0.12); }
+.menu-footnote { margin-top: 18px; color: #7f929e; font-size: 10px; letter-spacing: 0.2em; }
+
+.download-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(4, 7, 9, 0.82);
+  backdrop-filter: blur(12px);
+}
+.download-overlay.hidden { display: none; }
+.download-card {
+  position: relative;
+  width: min(100%, 520px);
+  padding: 34px;
+  color: #e6edf2;
+  background: #141a20;
+  border: 1px solid #34434d;
+  box-shadow: 0 24px 80px rgba(0,0,0,.55);
+}
+.download-card h2 { margin: 4px 0 8px; font-size: 25px; letter-spacing: .04em; }
+.download-description { margin-bottom: 22px; color: #9aaab4; font: 13px/1.6 Arial, sans-serif; }
+.modal-close {
+  position: absolute;
+  top: 10px;
+  right: 14px;
+  color: #9aaab4;
+  background: transparent;
+  border: 0;
+  font-size: 28px;
+  cursor: pointer;
+}
+.download-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  margin-top: 10px;
+  padding: 16px;
+  color: #e6edf2;
+  text-align: left;
+  text-decoration: none;
+  background: #0d1217;
+  border: 1px solid #35444e;
+  cursor: pointer;
+  transition: border-color .18s ease, transform .18s ease, background .18s ease;
+}
+.download-option:hover { border-color: #42d9e8; background: #17242b; transform: translateY(-1px); }
+.download-option span { display: grid; gap: 5px; }
+.download-option strong { font: 700 15px 'Oxanium', sans-serif; letter-spacing: .05em; }
+.download-option small { color: #91a2ad; font: 12px Arial, sans-serif; }
+.download-option b { color: #42d9e8; font: 700 12px 'Oxanium', sans-serif; white-space: nowrap; }
+.web-install { font-family: inherit; }
+.install-help { min-height: 32px; margin-top: 16px; color: #82939e; font: 11px/1.5 Arial, sans-serif; }
+
+@media (max-width: 560px) {
+  .menu-card { padding: 28px 22px; }
+  .menu-title { font-size: clamp(28px, 9vw, 36px); }
+  .download-card { padding: 28px 18px 20px; }
+  .download-card h2 { font-size: 21px; }
+  .download-option { padding: 13px 11px; }
+  .download-option small { font-size: 10px; }
+}
