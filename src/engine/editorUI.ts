@@ -63,9 +63,10 @@ export function createEngineEditorUI(
   let isPlayingPreview = false;
   let bottomTab: 'blocks' | 'output' = 'blocks';
   const collapsedNodes = new Set<string>();
+  const initializedCollapse = new Set<string>();
 
   const root = document.createElement('div');
-  root.id = 'godot-engine-editor';
+  root.id = 'otv-scene-editor';
   root.style.cssText = `
     position: fixed; inset: 0; z-index: 40; display: none;
     pointer-events: none; font-family: 'Segoe UI', system-ui, sans-serif;
@@ -565,6 +566,12 @@ export function createEngineEditorUI(
 
   function renderTree(): void {
     treeList.innerHTML = '';
+    for (const node of nodes) {
+      if (node.children.length > 0 && !initializedCollapse.has(node.id)) {
+        collapsedNodes.add(node.id);
+        initializedCollapse.add(node.id);
+      }
+    }
 
     const getDepth = (n: GameObject): number => {
       let d = 0;
