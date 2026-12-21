@@ -25,7 +25,10 @@ function createStylizedSkyDome(sunDir: THREE.Vector3): {
     uSunColor: { value: THREE.Color };
   };
 } {
-  const geo = new THREE.SphereGeometry(68, 24, 16);
+  // Raio pequeno e SEM teste de profundidade: o domo é sempre desenhado primeiro, ao fundo, e nunca é cortado
+  // pelo plano far da câmera (far = renderDistance + 8, que vai de 34 a 80 conforme a qualidade).
+  // Antes o raio era 68, maior que o far de quase todos os presets, e o céu simplesmente sumia.
+  const geo = new THREE.SphereGeometry(20, 16, 12);
   const uniforms = {
     uZenithColor: { value: new THREE.Color('#1d5ec2') },
     uMidSkyColor: { value: new THREE.Color('#58abfa') },
@@ -38,6 +41,7 @@ function createStylizedSkyDome(sunDir: THREE.Vector3): {
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
+    depthTest: false,
     fog: false,
     uniforms,
     vertexShader: `
@@ -79,6 +83,9 @@ function createStylizedSkyDome(sunDir: THREE.Vector3): {
         sky = mix(sky, vec3(1.0, 0.98, 0.9), sunCore);
 
         gl_FragColor = vec4(sky, 1.0);
+        // Mesmo pipeline de cor dos demais materiais: o horizonte passa a casar com a cor da neblina.
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }
     `,
   });
@@ -455,7 +462,10 @@ export function createWorld(scene: THREE.Scene): WorldHandles {
             const topGy = columnTopMap.get(cKey(gx, gz));
             if (topGy === undefined) continue;
             const topY = topGy * BLOCK;
-            if (topY > entityY + 0.05) {
+            // Inclui também o bloco em que a entidade está pisando (até 0.25 abaixo dos pés).
+            // Antes só entravam blocos acima dela; ao ficar na borda, com o centro fora do bloco, o suporte
+            // aparecia e sumia a cada poucos frames (pop-up/queda) e o player tremia.
+            if (topY > entityY - 0.25) {
               const wx = gx * BLOCK;
               const wz = gz * BLOCK;
               const item = pool[used++];

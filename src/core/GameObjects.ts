@@ -169,7 +169,8 @@ export class PropObject extends GameObject {
       isStatic: true,
     };
     this.physics = {
-      enabled: hasCollider,
+      // Todo objeto 3D sólido cai/apoia (mesmo sem colisor); luzes pontuais não são corpos físicos.
+      enabled: nodeType === 'Prop3D',
       gravity: 24.5,
       vy: 0,
       isGrounded: true,

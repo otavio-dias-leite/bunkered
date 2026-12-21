@@ -52,6 +52,7 @@ GameObject (Objeto)
 
 ## 6. Física, Câmera, Mundo Contínuo e Rede
 - **Colisão 3D (`src/physics/collision.ts`)**: `Box3` real dos modelos 3D com separação pelo eixo de menor penetração, pouso no topo e escalada de até 3 blocos (`X` ou pulo).
+- **Física de objetos (`src/physics/objectPhysics.ts`)**: todo objeto dinâmico (props `Prop3D`, NPCs e SpiderBots) usa o mesmo passo de física: gravidade, queda até a altura real do terreno, apoio sobre o topo de blocos e de outros objetos (empilhar) e empurrão para fora de paredes/degraus. Corpos parados e apoiados "dormem" (reavaliados a cada 8 frames). Blocos de construção (`ground_blk_*`) colocados pelo jogador continuam fixos na grade. Luzes pontuais não são corpos físicos.
 - **Câmera em Camadas (`src/camera/cameraController.ts`)**: 1ª e 3ª pessoa usam **apenas a câmera** (sem arma imaginária); em 1ª pessoa apenas a cabeça é movida para a camada 1, mantendo corpo, braços e arma reais visíveis.
 - **Mundo Contínuo (`src/world/wrapWorld.ts` & `planetCurvature.ts`)**: mapa contínuo `96m x 96m` com curvatura planetária no shader.
 - **Multiplayer LAN (`src/net/multiplayerClient.ts`)**: sincronização em tempo real via WebSocket (`/ws`).

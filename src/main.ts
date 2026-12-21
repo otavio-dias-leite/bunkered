@@ -13,6 +13,7 @@ import {
   resolvePlayerCollisions,
   type ColliderBody,
 } from './physics/collision';
+import { stepDynamicBody, type BodyState } from './physics/objectPhysics';
 import { createWorld } from './world/createWorld';
 import { nearestWrappedCoord, wrapCoord } from './world/wrapWorld';
 import {
@@ -718,9 +719,81 @@ const _vsDirVec = new THREE.Vector3();
 let _fpsAccum = 0;
 let _fpsFrames = 0;
 let _frameTick = 0;
+let _hudHp = -1;
+let _hudStamina = -1;
+
+// --- Física compartilhada por TODOS os objetos dinâmicos (props, NPCs, bots) ---
+const _physOthers: ColliderBody[] = [];
+const _physPool: ColliderBody[] = [];
+let _physOthersFrame = -1;
+let _physSlotSeq = 0;
+
+/** Colisores de todos os objetos sólidos (apenas apoio vertical), montados uma vez por frame. */
+function getPhysicsOthers(): ColliderBody[] {
+  if (_physOthersFrame === _frameTick) return _physOthers;
+  _physOthersFrame = _frameTick;
+  _physOthers.length = 0;
+  let i = 0;
+  for (const node of engineNodes) {
+    if (!node.collider.enabled || !node.root.visible) continue;
+    if (carriedObject?.obj === node) continue;
+    if (node instanceof SpiderBot && !node.robot.hasCollision) continue;
+    let item = _physPool[i];
+    if (!item) {
+      item = { position: node.root.position, radius: node.collider.radius, blocks: node.collider.blocks, mesh: node.root };
+      _physPool[i] = item;
+    } else {
+      item.position = node.root.position;
+      item.radius = node.collider.radius;
+      item.blocks = node.collider.blocks;
+      item.mesh = node.root;
+    }
+    i++;
+    _physOthers.push(item);
+  }
+  return _physOthers;
+}
+
+/**
+ * Gravidade + terreno + apoio em outros objetos para qualquer corpo.
+ * Corpos já apoiados e parados "dormem": só são reavaliados a cada 8 frames (ou ao se mexerem),
+ * então um mundo cheio de objetos em repouso quase não custa CPU.
+ */
+function runBodyPhysics(
+  node: GameObject,
+  state: BodyState,
+  gravity: number,
+  radius: number,
+  restOffset: number,
+  dt: number,
+): void {
+  const pos = node.root.position;
+  const ud = node.root.userData;
+  if (ud.phSlot === undefined) ud.phSlot = _physSlotSeq++;
+  const moved = ud.phX !== pos.x || ud.phY !== pos.y || ud.phZ !== pos.z;
+  if (state.isGrounded && state.vy === 0 && !moved && ((_frameTick + ud.phSlot) & 7) !== 0) return;
+
+  stepDynamicBody(
+    pos,
+    state,
+    { gravity, radius, restOffset },
+    dt,
+    world.getGroundHeightAt(pos.x, pos.z),
+    world.getNearbyTerrainColliders(pos.x, pos.z, pos.y - restOffset),
+    getPhysicsOthers(),
+    _frameTick,
+  );
+  ud.phX = pos.x;
+  ud.phY = pos.y;
+  ud.phZ = pos.z;
+}
+
+const _hitTargetsScratch: HitTarget[] = [];
 
 function buildHitTargets(): HitTarget[] {
-  const targets: HitTarget[] = [];
+  // Array reaproveitado entre frames (ninguém o guarda): evita alocar uma lista nova a cada frame
+  const targets = _hitTargetsScratch;
+  targets.length = 0;
   for (const node of engineNodes) {
     if (!(node instanceof Character) || !node.root.visible) continue;
     if (node instanceof SpiderBot && !node.robot.hasCollision) continue;
@@ -1282,10 +1355,19 @@ function updatePersonEntity(
       person.stamina = Math.min(100, person.stamina + (isMoving ? 10 : 18) * dt);
     }
 
-    hpFill.style.width = `${Math.round(person.hp)}%`;
-    hpText.textContent = String(Math.round(person.hp));
-    staminaFill.style.width = `${Math.round(person.stamina)}%`;
-    staminaText.textContent = String(Math.round(person.stamina));
+    // HUD: só escreve no DOM quando o valor inteiro muda (antes eram 4 escritas por frame)
+    const hpNow = Math.round(person.hp);
+    if (hpNow !== _hudHp) {
+      _hudHp = hpNow;
+      hpFill.style.width = `${hpNow}%`;
+      hpText.textContent = String(hpNow);
+    }
+    const stNow = Math.round(person.stamina);
+    if (stNow !== _hudStamina) {
+      _hudStamina = stNow;
+      staminaFill.style.width = `${stNow}%`;
+      staminaText.textContent = String(stNow);
+    }
 
     // Estado 'carrying' (R)
     person.state = carriedObject ? 'carrying' : !person.isGrounded ? 'jumping' : isMoving ? 'moving' : 'idle';
@@ -1392,6 +1474,7 @@ function updatePersonEntity(
       }
     } else {
       person.root.position.y = groundFloorY;
+      person.vy = 0;
       person.isGrounded = true;
     }
     if (person.root.position.y < -8) {
@@ -1509,15 +1592,12 @@ function updatePersonEntity(
       person.vy = 5.2;
       person.isGrounded = false;
     }
-    if (person.root.position.y > 0 || person.vy > 0) {
-      person.isGrounded = false;
-      person.vy -= 24.5 * dt;
-      person.root.position.y += person.vy * dt;
-      if (person.root.position.y <= 0) {
-        person.root.position.y = 0;
-        person.vy = 0;
-        person.isGrounded = true;
-      }
+    // Mesma física do player: terreno real, degraus e apoio sobre outros objetos (antes caía só até y = 0)
+    runBodyPhysics(person, person, 24.5, 0.22, 0, dt);
+    if (person.root.position.y < -8) {
+      person.root.position.copy(person.homePos);
+      person.vy = 0;
+      person.isGrounded = true;
     }
   } else {
     person.rig.setAiming(false);
@@ -1649,19 +1729,15 @@ function gameLoop(now: number): void {
           node.root.userData.cullHidden = false;
         }
         if (node.physics.enabled && node.root.visible) {
-          const floorY =
-            world.getGroundHeightAt(node.root.position.x, node.root.position.z) +
-            (node.id.startsWith('ground_blk_') ? BLOCK_HEIGHT * 0.5 : 0.55);
-          if (node.root.position.y > floorY || node.physics.vy > 0) {
-            node.physics.isGrounded = false;
-            node.physics.vy -= node.physics.gravity * dt;
-            node.root.position.y += node.physics.vy * dt;
-            if (node.root.position.y <= floorY) {
-              node.root.position.y = floorY;
-              node.physics.vy = 0;
-              node.physics.isGrounded = true;
-            }
-          }
+          const isVoxelBlock = node.id.startsWith('ground_blk_');
+          runBodyPhysics(
+            node,
+            node.physics,
+            node.physics.gravity,
+            isVoxelBlock ? 0.28 : Math.min(0.45, Math.max(0.2, node.collider.radius * 0.5)),
+            isVoxelBlock ? BLOCK_HEIGHT * 0.5 : 0.55,
+            dt,
+          );
         }
       }
     }
@@ -1691,6 +1767,8 @@ function gameLoop(now: number): void {
       node.syncFromRobot();
       if (!node.isAlive) {
         removeDeadObject(node);
+      } else {
+        runBodyPhysics(node, node, node.physics.gravity, 0.45, 0, dt);
       }
     } else if (appMode === 'project_manager' && node.root.visible) {
       node.robot.update(dt, elapsed, policeNode.root.position, () => {});

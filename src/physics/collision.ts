@@ -11,6 +11,8 @@ export interface ColliderBody {
   boxBounds?: { minX: number; maxX: number; minZ: number; maxZ: number; topY: number };
   climbable?: boolean;
   isStatic?: boolean;
+  /** Cache do Box3 do modelo, válido para um único frame (preenchido por findSupportY). */
+  boundsCache?: { frame: number; minX: number; maxX: number; minZ: number; maxZ: number; topY: number; valid: boolean };
 }
 
 export interface CollisionResult {
@@ -37,6 +39,18 @@ export function resolvePlayerCollisions(
   let climbToY: number | null = null;
 
   for (const obs of obstacles) {
+    // Descarte barato: evita recalcular o Box3 do modelo (setFromObject percorre a hierarquia inteira)
+    // para obstáculos que não podem tocar o jogador nem a arma neste frame.
+    if (obs.mesh && !obs.boxBounds) {
+      const reach = Math.max(obs.radius, 1.5) + 3;
+      if (
+        Math.abs(playerPos.x - obs.position.x) > reach ||
+        Math.abs(playerPos.z - obs.position.z) > reach
+      ) {
+        continue;
+      }
+    }
+
     let obsTopY = obs.blocks * BLOCK_HEIGHT;
     let obsMinX = obs.position.x - obs.radius;
     let obsMaxX = obs.position.x + obs.radius;
@@ -91,6 +105,10 @@ export function resolvePlayerCollisions(
         continue;
       }
 
+      // Já está na altura do topo (subindo/pulando na quina): não empurra para o lado.
+      // Sem isso, a quina expulsava o jogador horizontalmente a cada frame e ele "tremia".
+      if (playerPos.y >= obsTopY - 0.05) continue;
+
       // Separação horizontal precisa pelo eixo de menor penetração no AABB 3D
       const overlap = playerRadius - dist;
       if (dist > 0.0001) {
@@ -109,8 +127,10 @@ export function resolvePlayerCollisions(
       }
     }
 
-    // Colisão da arma equipada com o AABB real do modelo 3D
-    if (weaponTipPos && playerPos.y < obsTopY - 0.22) {
+    // Colisão da arma equipada com o AABB real do modelo 3D.
+    // Usa a altura da PONTA da arma (não a do pé): um degrau baixo não deve empurrar o corpo
+    // quando o cano está por cima dele — isso brigava com a separação do corpo e causava tremor nas quinas.
+    if (weaponTipPos && weaponTipPos.y < obsTopY - 0.05) {
       const wcx = THREE.MathUtils.clamp(weaponTipPos.x, obsMinX, obsMaxX);
       const wcz = THREE.MathUtils.clamp(weaponTipPos.z, obsMinZ, obsMaxZ);
       const wdx = weaponTipPos.x - wcx;
@@ -125,4 +145,73 @@ export function resolvePlayerCollisions(
   }
 
   return { supportY, climbToY };
+}
+
+/**
+ * Apenas SUPORTE vertical (sem empurrar ninguém): devolve a altura do topo mais alto sob o corpo
+ * (ou -Infinity). Usado pela física de objetos para empilhar/apoiar props, NPCs e bots uns sobre os outros.
+ * `self` (opcional) é a posição do próprio corpo, para ele não se apoiar em si mesmo.
+ * `frame` permite reaproveitar o Box3 de cada modelo ao longo de um mesmo frame.
+ */
+export function findSupportY(
+  feet: THREE.Vector3,
+  radius: number,
+  vy: number,
+  obstacles: ColliderBody[],
+  self?: THREE.Vector3,
+  frame = 0,
+): number {
+  if (vy > 0) return -Infinity;
+  let supportY = -Infinity;
+  for (const obs of obstacles) {
+    if (obs.position === self) continue;
+
+    let minX: number, maxX: number, minZ: number, maxZ: number, topY: number;
+    if (obs.boxBounds) {
+      minX = obs.boxBounds.minX;
+      maxX = obs.boxBounds.maxX;
+      minZ = obs.boxBounds.minZ;
+      maxZ = obs.boxBounds.maxZ;
+      topY = obs.boxBounds.topY;
+    } else {
+      const reach = Math.max(obs.radius, 1.5) + 3;
+      if (Math.abs(feet.x - obs.position.x) > reach || Math.abs(feet.z - obs.position.z) > reach) continue;
+
+      topY = obs.blocks * BLOCK_HEIGHT;
+      minX = obs.position.x - obs.radius;
+      maxX = obs.position.x + obs.radius;
+      minZ = obs.position.z - obs.radius;
+      maxZ = obs.position.z + obs.radius;
+      if (obs.mesh) {
+        let c = obs.boundsCache;
+        if (!c || c.frame !== frame) {
+          c = c ?? (obs.boundsCache = { frame, minX: 0, maxX: 0, minZ: 0, maxZ: 0, topY: 0, valid: false });
+          _tmpBox.setFromObject(obs.mesh);
+          c.frame = frame;
+          c.valid = !_tmpBox.isEmpty();
+          if (c.valid) {
+            c.minX = _tmpBox.min.x;
+            c.maxX = _tmpBox.max.x;
+            c.minZ = _tmpBox.min.z;
+            c.maxZ = _tmpBox.max.z;
+            c.topY = _tmpBox.max.y;
+          }
+        }
+        if (c.valid) {
+          minX = c.minX;
+          maxX = c.maxX;
+          minZ = c.minZ;
+          maxZ = c.maxZ;
+          topY = c.topY;
+        }
+      }
+    }
+
+    const dx = feet.x - THREE.MathUtils.clamp(feet.x, minX, maxX);
+    const dz = feet.z - THREE.MathUtils.clamp(feet.z, minZ, maxZ);
+    if (dx * dx + dz * dz < radius * radius && feet.y >= topY - 0.22 && topY > supportY) {
+      supportY = topY;
+    }
+  }
+  return supportY;
 }
