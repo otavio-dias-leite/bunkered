@@ -29,7 +29,7 @@ export function loadArtTexture(
   const ry = options?.repeatY;
   // Assets públicos precisam respeitar o base path do Vite (ex.: /nome-do-repo/ no GitHub Pages).
   const assetUrl = url.startsWith('/')
-    ? `${import.meta.env.BASE_URL}${url.slice(1)}`
+    ? new URL(url.replace(/^\/+/, ''), document.baseURI).href
     : url;
   const cacheKey = `${assetUrl}|${rx ?? ''}|${ry ?? ''}|${options?.maxAnisotropy ?? 12}`;
   const cached = textureCache.get(cacheKey);
