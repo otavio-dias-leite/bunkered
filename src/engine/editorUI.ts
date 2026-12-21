@@ -23,7 +23,7 @@ import {
   type WorldQualityLevel,
 } from './graphicsSettings';
 
-export type SpawnableNodeTemplate = 'box' | 'sphere' | 'cylinder' | 'light' | 'npc' | 'spider';
+export type SpawnableNodeTemplate = 'box' | 'sphere' | 'cylinder' | 'light' | 'npc' | 'spider' | 'terrain_grass' | 'terrain_sand' | 'terrain_snow' | 'terrain_stone';
 
 export interface EngineEditorCallbacks {
   onBackToProjectManager: () => void;
@@ -356,7 +356,11 @@ export function createEngineEditorUI(
     { tpl: 'cylinder', label: 'Objeto -> Prop3D (Pilar / Cilindro)' },
     { tpl: 'light', label: 'Objeto -> PointLight3D (Luz Pontual)' },
     { tpl: 'npc', label: 'Objeto -> Personagem -> Pessoa (Chibi NPC)' },
-    { tpl: 'spider', label: 'Objeto -> Personagem -> Bot -> Spider Bot' },
+    { tpl: 'spider', label: 'Objeto -> Personagem -> Bot -> Spider Bot (montável)' },
+    { tpl: 'terrain_grass', label: 'Mundo -> Terreno em blocos (grama + camadas)' },
+    { tpl: 'terrain_sand', label: 'Mundo -> Terreno de areia' },
+    { tpl: 'terrain_snow', label: 'Mundo -> Terreno de neve' },
+    { tpl: 'terrain_stone', label: 'Mundo -> Terreno rochoso' },
   ];
   for (const opt of spawnOptions) {
     const b = makeBtn('#262e3d', '#3e4a61');
