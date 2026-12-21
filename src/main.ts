@@ -52,8 +52,6 @@ import {
 // --- DOM HUD ---
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 const hud = document.getElementById('hud') as HTMLDivElement;
-const btnJacket = document.getElementById('btn-jacket') as HTMLButtonElement;
-const btnHat = document.getElementById('btn-hat') as HTMLButtonElement;
 const btnCamera = document.getElementById('btn-camera') as HTMLButtonElement;
 const btnSwitchCharacter = document.getElementById('btn-switch-character') as HTMLButtonElement;
 const btnOptions = document.getElementById('btn-options') as HTMLButtonElement;
@@ -72,7 +70,14 @@ const hpFill = document.getElementById('hp-fill') as HTMLDivElement;
 const hpText = document.getElementById('hp-text') as HTMLSpanElement;
 const staminaFill = document.getElementById('stamina-fill') as HTMLDivElement;
 const staminaText = document.getElementById('stamina-text') as HTMLSpanElement;
-const weaponButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.weapon-slot'));
+const btnInventory = document.getElementById('btn-inventory') as HTMLButtonElement;
+const inventoryModal = document.getElementById('inventory-modal') as HTMLDivElement;
+const btnInventoryClose = document.getElementById('btn-inventory-close') as HTMLButtonElement;
+const inventoryGrid = document.getElementById('inventory-grid') as HTMLDivElement;
+const inventoryJacket = document.getElementById('inventory-jacket') as HTMLButtonElement;
+const inventoryHat = document.getElementById('inventory-hat') as HTMLButtonElement;
+const inventoryJacketState = document.getElementById('inventory-jacket-state') as HTMLElement;
+const inventoryHatState = document.getElementById('inventory-hat-state') as HTMLElement;
 
 // --- Cena, Câmera, Mundo e Projéteis ---
 const gameRenderer = new HDGameRenderer(canvas);
@@ -264,9 +269,8 @@ function getSwitchablePersons(active: Person): Person[] {
 }
 
 function syncCharacterHud(person: Person): void {
-  btnJacket.textContent = person.hasJacket ? 'JAQUETA: ON [J]' : 'JAQUETA: OFF [J]';
-  btnHat.textContent = person.hasHat ? 'CHAPÉU: ON [H]' : 'CHAPÉU: OFF [H]';
-  for (const btn of weaponButtons) btn.classList.toggle('active', btn.dataset.weapon === person.weapon);
+  syncInventoryEquipment(person);
+  syncInventorySlots(person);
   if (person.weapon !== 'none') cameraController.setWeapon(person.weapon);
   const hpNow = Math.round(person.hp), stNow = Math.round(person.stamina);
   _hudHp = hpNow; _hudStamina = stNow;
@@ -473,6 +477,7 @@ function applyProjectTemplate(proj: EngineProject): void {
 }
 
 function enterPlayMode(fromEditor: boolean): void {
+  setInventoryOpen(false);
   launchedFromEditor = fromEditor;
   appMode = 'play';
   isPlaying = true;
@@ -489,6 +494,7 @@ function enterPlayMode(fromEditor: boolean): void {
 }
 
 function exitPlayMode(): void {
+  setInventoryOpen(false);
   isPlaying = false;
   isFiring = false;
   setAimingState(false);
@@ -751,6 +757,34 @@ function updateCameraButtonLabel(): void {
       : 'CÂMERA: 3ª PESSOA [V]';
 }
 
+function syncInventoryEquipment(person: Person = getControlledPerson()): void {
+  inventoryJacket.classList.toggle('equipped', person.hasJacket);
+  inventoryHat.classList.toggle('equipped', person.hasHat);
+  inventoryJacketState.textContent = person.hasJacket ? 'EQUIPADA' : 'GUARDADA';
+  inventoryHatState.textContent = person.hasHat ? 'EQUIPADO' : 'GUARDADO';
+}
+
+function syncInventorySlots(person: Person = getControlledPerson()): void {
+  inventoryGrid.querySelectorAll<HTMLButtonElement>('.inventory-slot[data-weapon]').forEach((slot) => {
+    slot.classList.toggle('selected', slot.dataset.weapon === person.weapon);
+  });
+}
+
+function setInventoryOpen(open: boolean): void {
+  if (open && !isPlaying) return;
+  inventoryModal.classList.toggle('hidden', !open);
+  inventoryModal.setAttribute('aria-hidden', String(!open));
+  if (open) {
+    isFiring = false;
+    setAimingState(false);
+    syncInventoryEquipment();
+    syncInventorySlots();
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
+  } else if (isPlaying && optionsModal.classList.contains('hidden')) {
+    canvas.requestPointerLock?.();
+  }
+}
+
 function selectWeapon(id: WeaponId | 'none'): void {
   const active = getControlledPerson();
   active.setWeapon(id);
@@ -759,9 +793,7 @@ function selectWeapon(id: WeaponId | 'none'): void {
   } else {
     setAimingState(false);
   }
-  for (const btn of weaponButtons) {
-    btn.classList.toggle('active', btn.dataset.weapon === id);
-  }
+  syncInventorySlots(active);
 }
 
 function syncDirectionOnModeSwitch(mode: 'first_person' | 'third_person'): void {
@@ -775,14 +807,14 @@ function toggleJacket(): void {
   const active = getControlledPerson();
   const next = !active.hasJacket;
   active.setJacket(next);
-  btnJacket.textContent = next ? 'JAQUETA: ON [J]' : 'JAQUETA: OFF [J]';
+  syncInventoryEquipment(active);
 }
 
 function toggleHat(): void {
   const active = getControlledPerson();
   const next = !active.hasHat;
   active.setHat(next);
-  btnHat.textContent = next ? 'CHAPÉU: ON [H]' : 'CHAPÉU: OFF [H]';
+  syncInventoryEquipment(active);
 }
 
 function toggleCameraMode(): void {
@@ -1102,25 +1134,47 @@ function performPersonAttack(
 // --- Botões HUD ---
 btnCamera.addEventListener('click', toggleCameraMode);
 btnSwitchCharacter.addEventListener('click', switchControlledPerson);
-btnJacket.addEventListener('click', toggleJacket);
-btnHat.addEventListener('click', toggleHat);
+btnInventory.addEventListener('click', () => setInventoryOpen(inventoryModal.classList.contains('hidden')));
+btnInventoryClose.addEventListener('click', () => setInventoryOpen(false));
+inventoryModal.addEventListener('click', (event) => {
+  if (event.target === inventoryModal) setInventoryOpen(false);
+});
+inventoryJacket.addEventListener('click', toggleJacket);
+inventoryHat.addEventListener('click', toggleHat);
 btnMenu.addEventListener('click', exitPlayMode);
 
-for (const btn of weaponButtons) {
-  const select = (): void => {
-    const id = btn.dataset.weapon as (WeaponId | 'none') | undefined;
-    if (id) selectWeapon(id);
-  };
-  btn.addEventListener('click', select);
-  btn.addEventListener(
-    'touchstart',
-    (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      select();
-    },
-    { passive: false },
-  );
+const inventoryItemDefinitions: Array<{ weapon: WeaponId | 'none'; label: string; symbol: string }> = [
+  { weapon: 'pistol', label: 'Pistola', symbol: 'PST' },
+  { weapon: 'emp_carbine', label: 'Carabina EMP', symbol: 'EMP' },
+  { weapon: 'pulse_shotgun', label: 'Escopeta', symbol: '12G' },
+  { weapon: 'none', label: 'Mãos livres', symbol: 'MÃO' },
+];
+for (let slotIndex = 0; slotIndex < 27; slotIndex++) {
+  const item = inventoryItemDefinitions[slotIndex];
+  const slot = document.createElement('button');
+  slot.type = 'button';
+  slot.className = 'inventory-slot';
+  if (item) {
+    slot.classList.add('has-item');
+    slot.dataset.weapon = item.weapon;
+    const icon = document.createElement('span');
+    icon.className = 'inventory-item-symbol';
+    icon.textContent = item.symbol;
+    const name = document.createElement('span');
+    name.className = 'inventory-item-name';
+    name.textContent = item.label;
+    slot.append(icon, name);
+    slot.title = item.label;
+    slot.addEventListener('click', () => {
+      selectWeapon(item.weapon);
+      setInventoryOpen(false);
+    });
+  } else {
+    slot.disabled = true;
+    slot.classList.add('empty');
+    slot.setAttribute('aria-label', 'Espaço vazio');
+  }
+  inventoryGrid.appendChild(slot);
 }
 
 // --- Mouse / Teclado / Scroll ---
@@ -1175,22 +1229,6 @@ window.addEventListener('keydown', (e) => {
 
   if (e.code === 'Tab' && isPlaying) {
     e.preventDefault(); switchControlledPerson(); return;
-  }
-  if (e.code === 'Digit1' && isPlaying) {
-    selectWeapon('pistol');
-    return;
-  }
-  if (e.code === 'Digit2' && isPlaying) {
-    selectWeapon('emp_carbine');
-    return;
-  }
-  if (e.code === 'Digit3' && isPlaying) {
-    selectWeapon('pulse_shotgun');
-    return;
-  }
-  if (e.code === 'Digit4' && isPlaying) {
-    selectWeapon('none');
-    return;
   }
   if (e.code === 'Space' && isPlaying && !e.repeat) {
     const spider = getControlledSpiderBot();
@@ -1356,19 +1394,19 @@ window.addEventListener('keydown', (e) => {
     toggleCameraMode();
     return;
   }
-  if (e.code === 'KeyJ' && isPlaying && !e.repeat) {
-    toggleJacket();
-    return;
-  }
-  if (e.code === 'KeyH' && isPlaying && !e.repeat) {
-    toggleHat();
-    return;
-  }
   if (e.code === 'KeyO' && isPlaying && !e.repeat) {
     toggleOptionsModal();
     return;
   }
+  if (e.code === 'KeyE' && isPlaying && !e.repeat) {
+    setInventoryOpen(inventoryModal.classList.contains('hidden'));
+    return;
+  }
   if (e.code === 'Escape' && isPlaying) {
+    if (!inventoryModal.classList.contains('hidden')) {
+      setInventoryOpen(false);
+      return;
+    }
     if (!optionsModal.classList.contains('hidden')) {
       toggleOptionsModal(false);
       return;
@@ -1439,8 +1477,6 @@ function updatePersonEntity(
 
   if (isPlaying && person.aiMode === 'player') {
     // --- IA PLAYER: controlada por teclado / mouse / touch ---
-    if (keys.has('KeyE')) cameraController.addLookDelta(14, 0);
-
     const effectiveAiming = (isAiming || touchControls.state.isAiming) && person.hasEquippedWeapon();
     if (effectiveAiming !== isAiming && touchControls.state.isAiming) {
       person.rig.setAiming(effectiveAiming);
