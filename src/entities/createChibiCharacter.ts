@@ -677,9 +677,10 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
     );
 
     const remainingPitch = aimPitch + clampedTorsoPitch;
+    const fpArmX = THREE.MathUtils.clamp(-1.36 - remainingPitch * 0.22, -1.68, -1.02);
     const baseArmX = THREE.MathUtils.lerp(
-      (isFirstPersonView ? -1.42 : -1.25) - remainingPitch * 0.5,
-      -1.57 - remainingPitch * 0.35,
+      isFirstPersonView ? fpArmX : -1.25 - remainingPitch * 0.5,
+      isFirstPersonView ? fpArmX - 0.08 : -1.57 - remainingPitch * 0.35,
       aimBlend,
     );
     headGroup.rotation.x = THREE.MathUtils.lerp(
