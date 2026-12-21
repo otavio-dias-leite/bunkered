@@ -559,3 +559,5 @@ body,
   accent-color: #42d9e8;
   cursor: pointer;
 }
+
+.hud-btn:disabled { opacity: 0.55; cursor: not-allowed; }
