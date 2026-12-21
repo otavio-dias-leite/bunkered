@@ -27,11 +27,17 @@ export function loadArtTexture(
 ): THREE.Texture {
   const rx = options?.repeatX;
   const ry = options?.repeatY;
-  const cacheKey = `${url}|${rx ?? ''}|${ry ?? ''}|${options?.maxAnisotropy ?? 12}`;
+  // Assets públicos precisam respeitar o base path do Vite (ex.: /nome-do-repo/ no GitHub Pages).
+  const assetUrl = url.startsWith('/')
+    ? `${import.meta.env.BASE_URL}${url.slice(1)}`
+    : url;
+  const cacheKey = `${assetUrl}|${rx ?? ''}|${ry ?? ''}|${options?.maxAnisotropy ?? 12}`;
   const cached = textureCache.get(cacheKey);
   if (cached) return cached;
 
-  const tex = loader.load(url);
+  const tex = loader.load(assetUrl, undefined, undefined, (error) => {
+    console.error(`[OTV-IA] Falha ao carregar textura: ${assetUrl}`, error);
+  });
   tex.magFilter = THREE.LinearFilter;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.generateMipmaps = true;
@@ -180,6 +186,8 @@ export function addSmoothCartoonOutline(
         uniform vec3 uColor;
         void main() {
           gl_FragColor = vec4(uColor, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
         }
       `,
     });
