@@ -730,7 +730,14 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
       : THREE.MathUtils.clamp(-1.36 - remainingPitch * 0.32, -1.45, -1.00);
     if (isFirstPersonView && hasWeapon) {
       const upRatio = THREE.MathUtils.clamp(aimPitch / 1.36, 0, 1);
-      rightArm.position.set(-0.32, 0.45 + upRatio * 0.34, 0.06 + upRatio * 0.24);
+      // Em visão frontal, traz a arma para dentro do enquadramento sem mover
+      // a câmera nem alterar a posição de disparo no mundo.
+      // Ao olhar para cima, mantém a elevação adicional já existente.
+      rightArm.position.set(
+        -0.30,
+        0.59 + upRatio * 0.34,
+        0.16 + upRatio * 0.24,
+      );
     } else {
       rightArm.position.set(-0.34, 0.45, 0);
     }
