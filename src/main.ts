@@ -559,8 +559,14 @@ const engineEditor = createEngineEditorUI(engineNodes, {
     engineNodes.push(node);
     return node;
   },
-  onSpawnNode: (tpl: SpawnableNodeTemplate) => {
+  onSpawnNode: (tpl: SpawnableNodeTemplate, parentNode?: GameObject) => {
     const idx = customNodeSeq++;
+    const targetParent = parentNode && parentNode.nodeType !== 'World' ? parentNode : worldObj;
+    const attachNode = (node: GameObject): void => {
+      targetParent.addChild(node);
+      if (targetParent === worldObj) scene.add(node.root);
+      else { targetParent.root.add(node.root); node.root.position.set(0, 0, 0); }
+    };
     if (tpl.startsWith('block_')) {
       const blockKind = tpl.slice('block_'.length);
       const blockColors: Record<string, string> = {
@@ -574,7 +580,7 @@ const engineEditor = createEngineEditorUI(engineNodes, {
       scene.add(mesh);
       const blockNode = new PropObject(`block_${idx}`, `Bloco_${blockKind}_${idx}`, 'Prop3D', mesh, 1, true);
       blockNode.onColorChange = (hex) => material.color.set(hex);
-      worldObj.addChild(blockNode);
+      attachNode(blockNode);
       engineNodes.push(...collectHierarchy(blockNode));
       return blockNode;
     }
@@ -590,7 +596,7 @@ const engineEditor = createEngineEditorUI(engineNodes, {
       const terrainNode = new GameObject(`terrain_${idx}`, `Terreno (${style})`, 'Terrain3D', new THREE.Group());
       terrainNode.removable = true;
       terrainNode.collider.enabled = false;
-      worldObj.addChild(terrainNode);
+      attachNode(terrainNode);
       engineNodes.push(terrainNode);
       return terrainNode;
     }
@@ -622,7 +628,7 @@ const engineEditor = createEngineEditorUI(engineNodes, {
       );
       node.blocks = [createBlock('on_ready')];
       node.onColorChange = (hex) => { mat.color.set(hex); };
-      worldObj.addChild(node);
+      attachNode(node);
       engineNodes.push(...collectHierarchy(node));
       return node;
     }
@@ -656,7 +662,7 @@ const engineEditor = createEngineEditorUI(engineNodes, {
       npcNode.homePos.copy(npcNode.root.position);
       npcNode.blocks = [createBlock('on_process'), createBlock('look_at', 'player')];
       scene.add(npcNode.root);
-      worldObj.addChild(npcNode);
+      attachNode(npcNode);
       engineNodes.push(...collectHierarchy(npcNode));
       return npcNode;
     }
@@ -667,7 +673,7 @@ const engineEditor = createEngineEditorUI(engineNodes, {
       botNode.root.position.set((Math.random() - 0.5) * 6, 0, -6);
       botNode.blocks = [createBlock('on_process'), createBlock('move_toward', 'player', '2.5')];
       scene.add(botNode.root);
-      worldObj.addChild(botNode);
+      attachNode(botNode);
       engineNodes.push(...collectHierarchy(botNode));
       return botNode;
     }
