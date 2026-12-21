@@ -575,10 +575,12 @@ const engineEditor = createEngineEditorUI(engineNodes, {
       };
       const material = new THREE.MeshStandardMaterial({ color: blockColors[blockKind] ?? '#8b929c', roughness: 0.88 });
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, 0.6), material);
-      mesh.position.set((Math.random() - 0.5) * 3, 0.3, (Math.random() - 0.5) * 3);
       mesh.castShadow = true; mesh.receiveShadow = true;
-      scene.add(mesh);
-      const blockNode = new PropObject(`block_${idx}`, `Bloco_${blockKind}_${idx}`, 'Prop3D', mesh, 1, true);
+      const blockRoot = new THREE.Group();
+      blockRoot.add(mesh);
+      blockRoot.position.set((Math.random() - 0.5) * 3, 0.3, (Math.random() - 0.5) * 3);
+      scene.add(blockRoot);
+      const blockNode = new PropObject(`block_${idx}`, `Bloco_${blockKind}_${idx}`, 'Prop3D', blockRoot, 1, true);
       blockNode.onColorChange = (hex) => material.color.set(hex);
       attachNode(blockNode);
       engineNodes.push(...collectHierarchy(blockNode));
@@ -593,11 +595,19 @@ const engineEditor = createEngineEditorUI(engineNodes, {
         existingTerrain.name = `Terreno (${style})`;
         return existingTerrain;
       }
-      const terrainNode = new GameObject(`terrain_${idx}`, `Terreno (${style})`, 'Terrain3D', new THREE.Group());
+      const terrainRoot = new THREE.Group();
+      const terrainNode = new GameObject(`terrain_${idx}`, `Terreno (${style})`, 'Terrain3D', terrainRoot);
       terrainNode.removable = true;
       terrainNode.collider.enabled = false;
+      const layerNames = ['Fundação', 'Rocha', 'Terra', 'Superfície'];
+      world.terrainInsts.forEach((layerMesh, layerIndex) => {
+        terrainRoot.add(layerMesh);
+        const layerNode = new GameObject(`terrain_layer_${idx}_${layerIndex}`, `Camada ${layerNames[layerIndex]}`, 'Part3D', layerMesh);
+        layerNode.collider.enabled = false;
+        terrainNode.addChild(layerNode);
+      });
       attachNode(terrainNode);
-      engineNodes.push(terrainNode);
+      engineNodes.push(...collectHierarchy(terrainNode));
       return terrainNode;
     }
     if (tpl === 'box' || tpl === 'sphere' || tpl === 'cylinder') {
@@ -612,17 +622,19 @@ const engineEditor = createEngineEditorUI(engineNodes, {
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       addSmoothCartoonOutline(mesh, 0.02);
-      mesh.position.set(
+      const objectRoot = new THREE.Group();
+      objectRoot.add(mesh);
+      objectRoot.position.set(
         (Math.random() - 0.5) * 4,
         tpl === 'cylinder' ? 0.75 : 0.55,
         (Math.random() - 0.5) * 4,
       );
-      scene.add(mesh);
+      scene.add(objectRoot);
       const node = new PropObject(
         `mesh_${idx}`,
         `${tpl === 'box' ? 'Box' : tpl === 'sphere' ? 'Sphere' : 'Cylinder'}_${idx}`,
         'Prop3D',
-        mesh,
+        objectRoot,
         tpl === 'cylinder' ? 3 : 2,
         true,
       );
