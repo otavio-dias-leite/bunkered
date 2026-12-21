@@ -889,8 +889,8 @@ window.addEventListener('keydown', (e) => {
     aimRay.setFromCamera(new THREE.Vector2(0, 0), cameraController.camera);
 
     if (carriedObject) {
-      // Coloca exatamente onde a mira bate (rente na lateral/topo de outro bloco ou no chão)
-      const solidRoots: THREE.Object3D[] = [world.groundInst];
+      // Coloca exatamente onde a mira bate (rente na lateral/topo de outro bloco ou dentro de buraco/chão)
+      const solidRoots: THREE.Object3D[] = [...world.terrainInsts];
       for (const node of engineNodes) {
         if (node === active || node === carriedObject.obj || !node.collider.enabled || !node.root.visible) continue;
         if (node instanceof PropObject) solidRoots.push(node.root);
@@ -911,21 +911,25 @@ window.addEventListener('keydown', (e) => {
       const isVoxel = carriedObject.obj.id.startsWith('ground_blk_');
       const px = isVoxel ? Math.round(targetPt.x / BLOCK_HEIGHT) * BLOCK_HEIGHT : targetPt.x;
       const pz = isVoxel ? Math.round(targetPt.z / BLOCK_HEIGHT) * BLOCK_HEIGHT : targetPt.z;
-      const isSideFace = Math.abs(normal.y) < 0.5 && hit.object !== world.groundInst;
+      const isTerrainHit = world.terrainInsts.includes(hit.object as THREE.InstancedMesh);
+      const isSideFace = Math.abs(normal.y) < 0.5 && !isTerrainHit;
       const hitBaseY = hit.object.getWorldPosition(new THREE.Vector3()).y;
       const py = isVoxel
         ? isSideFace
           ? Math.max(BLOCK_HEIGHT * 0.5, hitBaseY)
-          : Math.max(BLOCK_HEIGHT * 0.5, Math.round((targetPt.y - BLOCK_HEIGHT * 0.5) / BLOCK_HEIGHT) * BLOCK_HEIGHT + BLOCK_HEIGHT * 0.5)
+          : Math.floor(targetPt.y / BLOCK_HEIGHT) * BLOCK_HEIGHT + BLOCK_HEIGHT * 0.5
         : Math.max(carriedObject.baseY, targetPt.y);
 
       carriedObject.obj.root.position.set(px, py, pz);
+      carriedObject.obj.collider.enabled = true;
+      carriedObject.obj.collider.isStatic = true;
+      if (isVoxel) carriedObject.obj.physics.enabled = false;
       carriedObject = null;
       return;
     }
 
     // R: só pega o que estiver exatamente na mira (objeto ou bloco do chão)
-    const pickRoots: THREE.Object3D[] = [world.groundInst];
+    const pickRoots: THREE.Object3D[] = [...world.terrainInsts];
     for (const node of engineNodes) {
       if (node === active || !node.collider.enabled || !node.root.visible) continue;
       pickRoots.push(node.root);
@@ -936,7 +940,7 @@ window.addEventListener('keydown', (e) => {
       return;
     }
 
-    if (hit.object === world.groundInst) {
+    if (world.terrainInsts.includes(hit.object as THREE.InstancedMesh)) {
       if (world.removeGroundBlockAt(hit.point.x, hit.point.z)) {
         const idx = customNodeSeq++;
         const blockMesh = new THREE.Mesh(
@@ -1142,8 +1146,11 @@ function updatePersonEntity(
       }
     }
 
-    // Colisão alinhada 100% ao modelo 3D real
-    const colliders: ColliderBody[] = [];
+    // Colisão dinâmica alinhada 100% ao modelo 3D real + blocos sólidos do terreno ao redor
+    const colliders: ColliderBody[] = world.getNearbyTerrainColliders(
+      person.root.position.x,
+      person.root.position.z,
+    );
     for (const node of engineNodes) {
       if (!node.collider.enabled || node === person || !node.root.visible) continue;
       if (carriedObject?.obj === node) continue;
@@ -1170,16 +1177,16 @@ function updatePersonEntity(
     person.rig.getMuzzleWorldPosition(tmpMuzzle);
     const { supportY, climbToY } = resolvePlayerCollisions(
       person.root.position,
-      0.42,
+      0.22,
       person.vy,
       isMoving,
       colliders,
       person.hasEquippedWeapon() ? tmpMuzzle : undefined,
-      0.16,
+      0.14,
     );
 
     const terrainY = world.getGroundHeightAt(person.root.position.x, person.root.position.z);
-    const groundFloorY = Math.max(terrainY, supportY);
+    const groundFloorY = supportY > 0 ? Math.max(terrainY, supportY) : terrainY;
 
     if (attachedCollider) {
       person.root.position.x = attachedCollider.position.x + attachOffsetX;

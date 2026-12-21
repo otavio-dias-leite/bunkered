@@ -1,12 +1,15 @@
 import * as THREE from 'three';
 import { loadArtTexture } from '../render/textureAtlas';
+import type { ColliderBody } from '../physics/collision';
 
 export interface WorldHandles {
   groundInst: THREE.InstancedMesh;
+  terrainInsts: THREE.InstancedMesh[];
   update: (time: number, cameraPos: THREE.Vector3) => void;
   removeGroundBlockAt: (worldX: number, worldZ: number) => boolean;
   hasGroundAt: (worldX: number, worldZ: number) => boolean;
   getGroundHeightAt: (worldX: number, worldZ: number) => number;
+  getNearbyTerrainColliders: (worldX: number, worldZ: number) => ColliderBody[];
 }
 
 function createStylizedSkyDome(sunDir: THREE.Vector3): THREE.Mesh {
@@ -129,7 +132,7 @@ export function createWorld(scene: THREE.Scene): WorldHandles {
   scene.add(sun.target);
 
   // Mundo em Chunks (8x8) com 10 camadas: Fundação reta no fundo (0), Pedra (1..6), Terra (7..8) e Grama (9)
-  const BLOCK = 0.54;
+  const BLOCK = 0.60;
   const CHUNK_SIZE = 8;
   const CHUNK_RADIUS = 2; // 5x5 chunks = 40x40 blocos
   const TOTAL_LAYERS = 10;
@@ -140,7 +143,7 @@ export function createWorld(scene: THREE.Scene): WorldHandles {
     new THREE.MeshStandardMaterial({ map: loadArtTexture('/textures/block_foundation.jpg', { repeatX: 1, repeatY: 1 }), roughness: 0.95 }),
     new THREE.MeshStandardMaterial({ map: loadArtTexture('/textures/block_stone.jpg', { repeatX: 1, repeatY: 1 }), roughness: 0.9 }),
     new THREE.MeshStandardMaterial({ map: loadArtTexture('/textures/block_dirt.jpg', { repeatX: 1, repeatY: 1 }), roughness: 0.92 }),
-    new THREE.MeshStandardMaterial({ map: loadArtTexture('/textures/block_grass.jpg', { repeatX: 1, repeatY: 1 }), roughness: 0.88 }),
+    new THREE.MeshStandardMaterial({ map: loadArtTexture('/textures/block_grass.png', { repeatX: 1, repeatY: 1 }), roughness: 0.85 }),
   ];
 
   const perMatCapacity = [1, 6, 2, 1].map((mult) => (GRID_HALF * 2 + 1) * (GRID_HALF * 2 + 1) * mult);
@@ -213,6 +216,7 @@ export function createWorld(scene: THREE.Scene): WorldHandles {
 
   return {
     groundInst,
+    terrainInsts: layerInsts,
     update(time: number, cameraPos: THREE.Vector3): void {
       // Mantém a câmera de sombra alinhada aos texels ao redor do jogador (sem piscar/bugar ao andar)
       const texelSize = (shadowExtent * 2) / 2048;
@@ -262,6 +266,39 @@ export function createWorld(scene: THREE.Scene): WorldHandles {
         }
       }
       return -12;
+    },
+    getNearbyTerrainColliders(worldX: number, worldZ: number): ColliderBody[] {
+      const cx = Math.round(worldX / BLOCK);
+      const cz = Math.round(worldZ / BLOCK);
+      const half = BLOCK * 0.5;
+      const out: ColliderBody[] = [];
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dz = -1; dz <= 1; dz++) {
+          const gx = cx + dx;
+          const gz = cz + dz;
+          for (let layer = TOTAL_LAYERS - 1; layer >= 0; layer--) {
+            if (layer > 0 && groundRemoved.has(`${gx},${layer},${gz}`)) continue;
+            const entry = blockMap.get(`${gx},${layer},${gz}`);
+            if (entry) {
+              const topY = entry.gy * BLOCK;
+              if (topY > 0.01) {
+                const wx = gx * BLOCK;
+                const wz = gz * BLOCK;
+                out.push({
+                  position: new THREE.Vector3(wx, topY, wz),
+                  radius: half,
+                  blocks: 1,
+                  boxBounds: { minX: wx - half, maxX: wx + half, minZ: wz - half, maxZ: wz + half, topY },
+                  climbable: true,
+                  isStatic: true,
+                });
+              }
+              break;
+            }
+          }
+        }
+      }
+      return out;
     },
   };
 }

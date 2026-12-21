@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export const BLOCK_HEIGHT = 0.54; // 3 blocos = 1.62m (altura do player)
+export const BLOCK_HEIGHT = 0.60; // 3 blocos = 1.80m (altura do player)
 export const MAX_CLIMB_BLOCKS = 3;
 
 export interface ColliderBody {
@@ -8,6 +8,7 @@ export interface ColliderBody {
   radius: number;
   blocks: number; // altura em blocos (1..3+)
   mesh?: THREE.Object3D; // se informado, usa Box3 real do modelo 3D
+  boxBounds?: { minX: number; maxX: number; minZ: number; maxZ: number; topY: number };
   climbable?: boolean;
   isStatic?: boolean;
 }
@@ -41,7 +42,13 @@ export function resolvePlayerCollisions(
     let obsMinZ = obs.position.z - obs.radius;
     let obsMaxZ = obs.position.z + obs.radius;
 
-    if (obs.mesh) {
+    if (obs.boxBounds) {
+      obsMinX = obs.boxBounds.minX;
+      obsMaxX = obs.boxBounds.maxX;
+      obsMinZ = obs.boxBounds.minZ;
+      obsMaxZ = obs.boxBounds.maxZ;
+      obsTopY = obs.boxBounds.topY;
+    } else if (obs.mesh) {
       tmpBox.setFromObject(obs.mesh);
       if (!tmpBox.isEmpty()) {
         obsMinX = tmpBox.min.x;

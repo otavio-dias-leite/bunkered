@@ -115,7 +115,7 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
   });
   applyPlanetCurvature(faceExprMat);
 
-  const headGeo = createMappedRoundedBox(0.54, 0.54, 0.54, 0.065, ATLAS_SIZE, ATLAS_SIZE, {
+  const headGeo = createMappedRoundedBox(0.60, 0.60, 0.60, 0.065, ATLAS_SIZE, ATLAS_SIZE, {
     pz: { x: 0, y: 0, w: ATLAS_SIZE, h: ATLAS_SIZE },
     px: cell(1, 0),
     nx: cell(2, 0),
@@ -140,7 +140,7 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
     ),
     mat,
   );
-  leftEar.position.set(0.28, -0.04, 0.01);
+  leftEar.position.set(0.31, -0.04, 0.01);
   addSmoothCartoonOutline(leftEar, 0.013);
 
   const rightEar = new THREE.Mesh(
@@ -155,7 +155,7 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
     ),
     mat,
   );
-  rightEar.position.set(-0.28, -0.04, 0.01);
+  rightEar.position.set(-0.31, -0.04, 0.01);
   addSmoothCartoonOutline(rightEar, 0.013);
   headGroup.add(leftEar, rightEar);
 
@@ -577,7 +577,9 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
 
   enableShadows(root);
 
+  let isFirstPersonView = false;
   const setBodyVisible = (visible: boolean): void => {
+    isFirstPersonView = !visible;
     // Em 1ª pessoa oculta apenas a cabeça (camada 1), mantendo corpo, braços e arma reais visíveis
     headGroup.visible = visible;
     headGroup.traverse((c) => {
@@ -676,7 +678,7 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
 
     const remainingPitch = aimPitch + clampedTorsoPitch;
     const baseArmX = THREE.MathUtils.lerp(
-      -1.25 - remainingPitch * 0.5,
+      (isFirstPersonView ? -1.42 : -1.25) - remainingPitch * 0.5,
       -1.57 - remainingPitch * 0.35,
       aimBlend,
     );

@@ -132,7 +132,7 @@ export class CameraController {
       const forwardX = -Math.sin(this.yaw);
       const forwardZ = -Math.cos(this.yaw);
       const downRatio = THREE.MathUtils.clamp(-this.pitch / 1.2, 0, 1);
-      const forwardOffset = 0.28 + downRatio * 0.34;
+      const forwardOffset = downRatio * 0.55;
 
       const eyePos = new THREE.Vector3(
         targetPosition.x + forwardX * forwardOffset,
