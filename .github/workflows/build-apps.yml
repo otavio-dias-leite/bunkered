@@ -2,6 +2,7 @@ name: Build desktop and Android apps
 
 on:
   push:
+    branches: ['feature/multiplatform-release']
     tags: ['v*']
   workflow_dispatch:
 
