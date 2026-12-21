@@ -270,8 +270,10 @@ function syncCharacterHud(person: Person): void {
 function switchControlledPerson(): void {
   if (!isPlaying) return;
   const current = getControlledPerson();
+  const activeSpider = getControlledSpiderBot();
   const next = getSwitchablePersons(current)[0];
   if (!next) return;
+  if (activeSpider) activeSpider.aiMode = 'spider_bot';
   current.aiMode = 'companion';
   current.rig.setAiming(false);
   current.rig.setBodyVisible(true);
@@ -1875,6 +1877,7 @@ function gameLoop(now: number): void {
     if (!(node instanceof SpiderBot)) continue;
     const isCarried = carriedObject?.obj === node;
     if (isPlaying && !isCarried && node.root.visible && node.aiMode === 'player') {
+      if (node.robot.isAlive) {
       let inputX = touchControls.state.moveX, inputZ = touchControls.state.moveZ;
       if (keys.has('KeyW') || keys.has('ArrowUp')) inputZ -= 1;
       if (keys.has('KeyS') || keys.has('ArrowDown')) inputZ += 1;
@@ -1909,6 +1912,7 @@ function gameLoop(now: number): void {
         }
       }
       node.root.userData.playerAttackCooldown = Math.max(0, Number(node.root.userData.playerAttackCooldown ?? 0) - dt);
+      }
       node.robot.update(dt, elapsed, activePlayer.root.position, () => {}, undefined, true, spiderMoving);
       node.syncFromRobot();
       runBodyPhysics(node, node, node.physics.gravity, 0.45, 0, dt);
