@@ -1,0 +1,13 @@
+{
+  "name": "OTV-IA Game Engine",
+  "short_name": "OTV-IA",
+  "description": "Engine 3D para criação e execução de projetos.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0d1013",
+  "theme_color": "#0d1013",
+  "orientation": "landscape",
+  "icons": [
+    { "src": "/otv-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
