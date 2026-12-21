@@ -127,32 +127,40 @@ export function createWorld(scene: THREE.Scene): WorldHandles {
   scene.add(sun);
   scene.add(sun.target);
 
-  // Chão baseado em quadrados do tamanho da cabeça do player (BLOCK = 0.54m)
+  // Chão baseado em quadrados 1x1x1 (BLOCK = 0.54m) com 45 camadas de profundidade
   const BLOCK = 0.54;
-  const GRID_HALF = 22;
+  const GRID_HALF = 14;
   const GRID_SPAN = GRID_HALF * 2 + 1;
+  const DEPTH_LAYERS = 45;
   const groundBlockGeo = new THREE.BoxGeometry(BLOCK, BLOCK, BLOCK);
   const groundBlockMat = new THREE.MeshStandardMaterial({
     map: loadArtTexture('/textures/grass_ground.png', { repeatX: 1, repeatY: 1 }),
     roughness: 0.9,
     metalness: 0.0,
   });
-  const groundInst = new THREE.InstancedMesh(groundBlockGeo, groundBlockMat, GRID_SPAN * GRID_SPAN);
+  const groundInst = new THREE.InstancedMesh(
+    groundBlockGeo,
+    groundBlockMat,
+    GRID_SPAN * GRID_SPAN * DEPTH_LAYERS,
+  );
   groundInst.receiveShadow = true;
   const groundDummy = new THREE.Object3D();
   const groundRemoved = new Set<string>();
   const groundIndexMap = new Map<string, number>();
 
   let gIdx = 0;
-  for (let gx = -GRID_HALF; gx <= GRID_HALF; gx++) {
-    for (let gz = -GRID_HALF; gz <= GRID_HALF; gz++) {
-      groundDummy.position.set(gx * BLOCK, -BLOCK * 0.5, gz * BLOCK);
-      groundDummy.rotation.set(0, 0, 0);
-      groundDummy.scale.set(1, 1, 1);
-      groundDummy.updateMatrix();
-      groundInst.setMatrixAt(gIdx, groundDummy.matrix);
-      groundIndexMap.set(`${gx},${gz}`, gIdx);
-      gIdx++;
+  for (let layer = 0; layer < DEPTH_LAYERS; layer++) {
+    const y = -BLOCK * (layer + 0.5);
+    for (let gx = -GRID_HALF; gx <= GRID_HALF; gx++) {
+      for (let gz = -GRID_HALF; gz <= GRID_HALF; gz++) {
+        groundDummy.position.set(gx * BLOCK, y, gz * BLOCK);
+        groundDummy.rotation.set(0, 0, 0);
+        groundDummy.scale.set(1, 1, 1);
+        groundDummy.updateMatrix();
+        groundInst.setMatrixAt(gIdx, groundDummy.matrix);
+        groundIndexMap.set(`${gx},${layer},${gz}`, gIdx);
+        gIdx++;
+      }
     }
   }
   groundInst.instanceMatrix.needsUpdate = true;
@@ -194,7 +202,7 @@ export function createWorld(scene: THREE.Scene): WorldHandles {
     removeGroundBlockAt(worldX: number, worldZ: number): boolean {
       const gx = Math.round(worldX / BLOCK);
       const gz = Math.round(worldZ / BLOCK);
-      const key = `${gx},${gz}`;
+      const key = `${gx},0,${gz}`;
       if (groundRemoved.has(key)) return false;
       const idx = groundIndexMap.get(key);
       if (idx === undefined) return false;
@@ -209,7 +217,7 @@ export function createWorld(scene: THREE.Scene): WorldHandles {
     hasGroundAt(worldX: number, worldZ: number): boolean {
       const gx = Math.round(worldX / BLOCK);
       const gz = Math.round(worldZ / BLOCK);
-      const key = `${gx},${gz}`;
+      const key = `${gx},0,${gz}`;
       return groundIndexMap.has(key) && !groundRemoved.has(key);
     },
   };

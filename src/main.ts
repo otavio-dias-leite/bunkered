@@ -885,7 +885,10 @@ window.addEventListener('keydown', (e) => {
         if (node === active || node === carriedObject.obj || !node.collider.enabled || !node.root.visible) continue;
         if (node instanceof PropObject) solidRoots.push(node.root);
       }
-      const hits = aimRay.intersectObjects(solidRoots, true);
+      const hits = aimRay.intersectObjects(solidRoots, true).filter((h) => {
+        const mat = (h.object as THREE.Mesh).material;
+        return !(mat instanceof THREE.ShaderMaterial && mat.side === THREE.BackSide);
+      });
       const hit = hits[0];
       if (!hit || Math.hypot(hit.point.x - active.root.position.x, hit.point.z - active.root.position.z) > 5.5) {
         return; // Só coloca se houver superfície válida na mira ao alcance
