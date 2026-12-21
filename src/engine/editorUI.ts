@@ -23,7 +23,7 @@ import {
   type WorldQualityLevel,
 } from './graphicsSettings';
 
-export type SpawnableObjectTemplate = 'box' | 'sphere' | 'cylinder' | 'light' | 'npc' | 'spider' | 'terrain_grass' | 'terrain_sand' | 'terrain_snow' | 'terrain_stone' | 'block_grass' | 'block_dirt' | 'block_stone' | 'block_sand' | 'block_snow' | 'block_wood' | 'block_metal' | 'block_leaves' | 'block_glass' | 'block_brick' | 'block_gravel' | 'block_obsidian';
+export type SpawnableObjectTemplate = 'box' | 'sphere' | 'cylinder' | 'light' | 'npc' | 'civilian' | 'police' | 'spider' | 'terrain_grass' | 'terrain_sand' | 'terrain_snow' | 'terrain_stone' | 'block_grass' | 'block_dirt' | 'block_stone' | 'block_sand' | 'block_snow' | 'block_wood' | 'block_metal' | 'block_leaves' | 'block_glass' | 'block_brick' | 'block_gravel' | 'block_obsidian';
 
 export interface EngineEditorCallbacks {
   onBackToProjectManager: () => void;
@@ -62,8 +62,6 @@ export function createEngineEditorUI(
   let projectFiles: string[] = [];
   let isPlayingPreview = false;
   let bottomTab: 'blocks' | 'output' = 'blocks';
-  const collapsedNodes = new Set<string>();
-  const initializedCollapse = new Set<string>();
 
   const root = document.createElement('div');
   root.id = 'otv-scene-editor';
@@ -362,7 +360,8 @@ export function createEngineEditorUI(
     { tpl: 'sphere', label: 'Esfera' },
     { tpl: 'cylinder', label: 'Pilar / Cilindro' },
     { tpl: 'light', label: 'Luz Pontual' },
-    { tpl: 'npc', label: 'Personagem humano' },
+    { tpl: 'civilian', label: 'Civil' },
+    { tpl: 'police', label: 'Policial' },
     { tpl: 'spider', label: 'Spider Bot' },
     { tpl: 'terrain_grass', label: 'Terreno de grama' },
     { tpl: 'terrain_sand', label: 'Terreno de areia' },
@@ -571,13 +570,6 @@ export function createEngineEditorUI(
 
   function renderTree(): void {
     treeList.innerHTML = '';
-    for (const node of nodes) {
-      if (node.children.length > 0 && !initializedCollapse.has(node.id)) {
-        collapsedNodes.add(node.id);
-        initializedCollapse.add(node.id);
-      }
-    }
-
     const getDepth = (n: GameObject): number => {
       let d = 0;
       let cur = n.parent;
@@ -588,17 +580,7 @@ export function createEngineEditorUI(
       return d;
     };
 
-    const isAncestorCollapsed = (n: GameObject): boolean => {
-      let cur = n.parent;
-      while (cur) {
-        if (collapsedNodes.has(cur.id)) return true;
-        cur = cur.parent;
-      }
-      return false;
-    };
-
     for (const node of nodes) {
-      if (isAncestorCollapsed(node)) continue;
       const depth = getDepth(node);
       const active = node.id === selectedNode.id;
       const row = document.createElement('div');
@@ -611,8 +593,7 @@ export function createEngineEditorUI(
 
       const nameSpan = document.createElement('span');
       nameSpan.style.cssText = 'flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;';
-      const roleTag = node instanceof Character && node.aiMode === 'player' ? ' [Player]' : '';
-      nameSpan.textContent = `${node.name}${roleTag}`;
+      nameSpan.textContent = node.name;
       row.appendChild(nameSpan);
 
       const icons = document.createElement('div');
