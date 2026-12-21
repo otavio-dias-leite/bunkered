@@ -428,7 +428,7 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
 
   // === BRAÇOS EM PARTES (Manga 3D + Antebraço/Luva 3D) ===
   const leftArm = new THREE.Group();
-  leftArm.position.set(0.34, 0.99 - 0.54, 0);
+  leftArm.position.set(0.30, 0.99 - 0.54, 0);
   if (!isCivilian) {
     const leftSleeve3D = new THREE.Mesh(
       createMappedRoundedBox(
@@ -466,7 +466,7 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
   upperBody.add(leftArm);
 
   const rightArm = new THREE.Group();
-  rightArm.position.set(-0.34, 0.99 - 0.54, 0);
+  rightArm.position.set(-0.30, 0.99 - 0.54, 0);
   if (!isCivilian) {
     const rightSleeve3D = new THREE.Mesh(
       createMappedRoundedBox(
@@ -739,7 +739,7 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
         0.16 + upRatio * 0.24,
       );
     } else {
-      rightArm.position.set(-0.34, 0.45, 0);
+      rightArm.position.set(-0.30, 0.45, 0);
     }
     const baseArmX = THREE.MathUtils.lerp(
       isFirstPersonView ? fpArmX : -1.25 - remainingPitch * 0.5,
