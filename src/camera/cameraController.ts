@@ -17,7 +17,32 @@ export class CameraController {
   private readonly _aimTarget = new THREE.Vector3();
   private readonly _desiredPos = new THREE.Vector3();
   private readonly _euler = new THREE.Euler(0, 0, 0, 'YXZ');
+  private readonly _worldQuaternion = new THREE.Quaternion();
+  private readonly _parentWorldQuaternion = new THREE.Quaternion();
   private recoilZ = 0;
+
+  /** Recebe uma posição em coordenadas de mundo e converte para o espaço local do Player. */
+  private setWorldPosition(position: THREE.Vector3): void {
+    const parent = this.camera.parent;
+    if (parent) {
+      parent.updateWorldMatrix(true, false);
+      this.camera.position.copy(position);
+      parent.worldToLocal(this.camera.position);
+    } else {
+      this.camera.position.copy(position);
+    }
+  }
+
+  /** Mantém a orientação calculada em mundo mesmo quando a câmera é filha do Player. */
+  private setWorldQuaternion(quaternion: THREE.Quaternion): void {
+    const parent = this.camera.parent;
+    if (parent) {
+      parent.getWorldQuaternion(this._parentWorldQuaternion);
+      this.camera.quaternion.copy(this._parentWorldQuaternion.invert().multiply(quaternion));
+    } else {
+      this.camera.quaternion.copy(quaternion);
+    }
+  }
   private isAiming = false;
   private snapNextFrame = true;
 
@@ -157,10 +182,11 @@ export class CameraController {
       // Posição fixa sem atraso na 1ª pessoa para nunca cruzar o peito/braço durante corrida ou giro rápido
       this.smoothPos.copy(this._eyePos);
       this.snapNextFrame = false;
-      this.camera.position.copy(this._eyePos);
+      this.setWorldPosition(this._eyePos);
 
       this._euler.set(this.pitch, this.yaw, 0);
-      this.camera.quaternion.setFromEuler(this._euler);
+      this._worldQuaternion.setFromEuler(this._euler);
+      this.setWorldQuaternion(this._worldQuaternion);
       return;
     }
 
@@ -205,7 +231,7 @@ export class CameraController {
       this.smoothPos.lerp(this._desiredPos, blend);
       this.smoothLook.lerp(this._aimTarget, 1 - Math.exp(-28 * dt));
     }
-    this.camera.position.copy(this.smoothPos);
+    this.setWorldPosition(this.smoothPos);
     this.camera.lookAt(this.smoothLook);
   }
 }
