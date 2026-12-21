@@ -37,7 +37,8 @@ export type HierarchyNodeKind =
   | 'Police'
   | 'Civilian'
   | 'Bot'
-  | 'SpiderBot';
+  | 'SpiderBot'
+  | 'Terrain3D';
 
 export interface ColliderConfig {
   enabled: boolean;
