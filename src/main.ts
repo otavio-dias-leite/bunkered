@@ -28,7 +28,7 @@ import {
   UIObject,
   type AIMode,
 } from './core/GameObjects';
-import { createEngineEditorUI, type SpawnableNodeTemplate } from './engine/editorUI';
+import { createEngineEditorUI, type SpawnableObjectTemplate } from './engine/editorUI';
 import { createBlock, executeNodeBlocks } from './engine/blockProgramming';
 import { createProjectManagerUI, type EngineProject } from './engine/projectManager';
 import { EditorViewportController } from './engine/viewportControls';
@@ -672,10 +672,10 @@ const engineEditor = createEngineEditorUI(engineNodes, {
       return node;
     }
 
-    if (tpl === 'npc') {
-      const npcNode = idx % 2 === 0
-        ? new PolicePerson(`npc_${idx}`, `Policial_${idx}`, 'pistol')
-        : new CivilianPerson(`npc_${idx}`, `Pessoa_${idx}`, 'none');
+    if (tpl === 'npc' || tpl === 'civilian' || tpl === 'police') {
+      const npcNode = tpl === 'police'
+        ? new PolicePerson(`police_${idx}`, `Policial_${idx}`, 'pistol')
+        : new CivilianPerson(`civilian_${idx}`, `Civil_${idx}`, 'none');
       npcNode.removable = true;
       npcNode.root.position.set((Math.random() - 0.5) * 5, 0, -2);
       npcNode.homePos.copy(npcNode.root.position);
