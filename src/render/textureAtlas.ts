@@ -58,7 +58,12 @@ export function setGlobalTextureAnisotropy(maxAnisotropy: number): void {
   for (const tex of textureCache.values()) {
     if (tex.anisotropy !== clamped) {
       tex.anisotropy = clamped;
-      tex.needsUpdate = true;
+      // TextureLoader cria a textura antes de a imagem terminar de carregar.
+      // Marcar needsUpdate nesse intervalo faz o WebGLRenderer tentar enviar
+      // uma textura sem image data em todos os frames.
+      if (tex.source.data) {
+        tex.needsUpdate = true;
+      }
     }
   }
 }
