@@ -210,7 +210,17 @@ function engineFsPlugin(): Plugin {
 }
 
 export default defineConfig({
+  base: './',
   plugins: [localMultiplayerPlugin(), engineFsPlugin()],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          three: ['three'],
+        },
+      },
+    },
+  },
   server: {
     host: true,
     port: 5173,

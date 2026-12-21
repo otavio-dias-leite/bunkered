@@ -1,23 +1,64 @@
 {
   "name": "otv-ia-game-engine",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
+  "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite --host",
-    "build": "tsc --noEmit && vite build",
+    "build": "node ./node_modules/typescript/bin/tsc --noEmit && node ./node_modules/vite/bin/vite.js build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
-    "generate:textures": "node scripts/generateTextures.mjs && node scripts/generateRobotTexture.mjs"
+    "typecheck": "node ./node_modules/typescript/bin/tsc --noEmit",
+    "generate:textures": "node scripts/generateTextures.mjs && node scripts/generateRobotTexture.mjs",
+    "desktop:dev": "npm run build && electron .",
+    "desktop:dist": "npm run build && electron-builder --win nsis --x64 --publish never",
+    "android:sync": "npm run build && cap sync android",
+    "android:open": "cap open android",
+    "verify:build": "node scripts/verifyBuild.mjs"
   },
   "dependencies": {
+    "@capacitor/core": "^7.4.3",
     "three": "^0.174.0"
   },
   "devDependencies": {
+    "@capacitor/android": "^7.4.3",
+    "@capacitor/cli": "^7.4.3",
     "@types/three": "^0.174.0",
     "@types/ws": "^8.18.2",
+    "electron": "^36.3.2",
+    "electron-builder": "^26.0.12",
     "typescript": "~5.7.3",
     "vite": "^6.2.1",
     "ws": "^8.23.4"
-  }
+  },
+  "build": {
+    "appId": "com.otavio.otvia",
+    "productName": "OTV-IA Game Engine",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
+  },
+  "description": "OTV-IA Game Engine — lightweight 3D creation and runtime environment.",
+  "author": "Otavio Dias Leite"
 }

@@ -234,7 +234,11 @@ const multiplayer = new MultiplayerClient({
     onlineBadge.textContent = total === 1 ? 'ONLINE: 1 JOGADOR' : `ONLINE: ${total} JOGADORES`;
   },
 });
-multiplayer.connect();
+if (window.location.port === '5173') {
+  multiplayer.connect();
+} else {
+  onlineBadge.textContent = 'MODO LOCAL';
+}
 
 // --- Touch Controls (Mobile) ---
 const touchControls = new TouchControls(
@@ -1432,3 +1436,54 @@ function gameLoop(now: number): void {
 }
 
 requestAnimationFrame(gameLoop);
+
+
+// --- Central de distribuição: instaladores nativos e instalação PWA ---
+const downloadModal = document.getElementById('download-modal') as HTMLElement;
+const downloadButton = document.getElementById('btn-download') as HTMLButtonElement;
+const closeDownloadButton = document.getElementById('btn-download-close') as HTMLButtonElement;
+const installWebButton = document.getElementById('btn-install-web') as HTMLButtonElement;
+const installHelp = document.getElementById('install-help') as HTMLParagraphElement;
+
+interface InstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+}
+
+let pendingInstallPrompt: InstallPromptEvent | null = null;
+
+downloadButton.addEventListener('click', () => downloadModal.classList.remove('hidden'));
+closeDownloadButton.addEventListener('click', () => downloadModal.classList.add('hidden'));
+downloadModal.addEventListener('click', (event) => {
+  if (event.target === downloadModal) downloadModal.classList.add('hidden');
+});
+
+window.addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault();
+  pendingInstallPrompt = event as InstallPromptEvent;
+});
+
+installWebButton.addEventListener('click', async () => {
+  if (pendingInstallPrompt) {
+    await pendingInstallPrompt.prompt();
+    const choice = await pendingInstallPrompt.userChoice;
+    installHelp.textContent = choice.outcome === 'accepted'
+      ? 'O navegador iniciou a instalação.'
+      : 'Instalação cancelada. Você pode tentar novamente pelo menu do navegador.';
+    pendingInstallPrompt = null;
+    return;
+  }
+
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  installHelp.textContent = isIOS
+    ? 'No Safari, toque em Compartilhar e depois em Adicionar à Tela de Início.'
+    : 'No Chrome ou Edge, abra o menu do navegador e escolha Instalar aplicativo ou Criar atalho.';
+});
+
+if ('serviceWorker' in navigator && window.location.protocol === 'https:' && window.location.hostname !== 'localhost') {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch((error: unknown) => {
+      console.warn('Falha ao registrar o modo instalável:', error);
+    });
+  });
+}

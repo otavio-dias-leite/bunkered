@@ -817,6 +817,8 @@ export function createEngineEditorUI(
         if (res.ok) {
           const data = (await res.json()) as { files: string[] };
           projectFiles = data.files;
+        } else {
+          projectFiles = ['src/main.ts', 'src/core/GameObjects.ts', 'src/engine/generatedSceneData.ts'];
         }
       } catch {
         projectFiles = ['src/main.ts', 'src/core/GameObjects.ts', 'src/engine/generatedSceneData.ts'];
@@ -844,10 +846,16 @@ export function createEngineEditorUI(
     }
   }
 
+  function sourceDraftStorageKey(relPath: string): string {
+    const projectId = activeProject?.id ?? 'default';
+    return `otv_source_draft_${encodeURIComponent(projectId)}_${encodeURIComponent(relPath)}`;
+  }
+
   async function loadFileIntoSourceEditor(relPath: string): Promise<void> {
     activeFilePath = relPath;
     sourcePathLabel.textContent = relPath;
     void refreshFileList();
+
     if (activeProject?.dirHandle && !relPath.includes('/')) {
       try {
         const fh = await activeProject.dirHandle.getFileHandle(relPath);
@@ -855,24 +863,37 @@ export function createEngineEditorUI(
         sourceTextarea.value = await file.text();
         return;
       } catch {
-        // fallback to engine API
+        // Continue with the portable local draft and development-server fallbacks.
       }
     }
+
+    try {
+      const draft = localStorage.getItem(sourceDraftStorageKey(relPath));
+      if (draft !== null) {
+        sourceTextarea.value = draft;
+        return;
+      }
+    } catch {
+      // Storage may be unavailable in private browsing or under quota restrictions.
+    }
+
     try {
       const res = await fetch(`/engine-api/read?path=${encodeURIComponent(relPath)}`);
       if (res.ok) {
         const data = (await res.json()) as { content: string };
         sourceTextarea.value = data.content;
       } else {
-        sourceTextarea.value = `// Não foi possível carregar: ${relPath}`;
+        sourceTextarea.value = `// Arquivo indisponível nesta instalação: ${relPath}\n// Abra uma pasta de projeto ou execute o servidor de desenvolvimento para acessar arquivos reais.\n`;
       }
     } catch {
-      sourceTextarea.value = `// Modo offline: abra via Vite dev server para ler arquivos reais.`;
+      sourceTextarea.value = `// Arquivo não disponível localmente: ${relPath}\n// Você pode criar e salvar um rascunho neste dispositivo.\n`;
     }
   }
 
   async function saveCurrentSourceFile(relPath: string, content: string): Promise<void> {
     let saved = false;
+    let savedAsDraft = false;
+
     if (activeProject?.dirHandle && !relPath.includes('/')) {
       try {
         const fh = await activeProject.dirHandle.getFileHandle(relPath, { create: true });
@@ -884,18 +905,36 @@ export function createEngineEditorUI(
         saved = false;
       }
     }
+
     if (!saved) {
-      const res = await fetch('/engine-api/write', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path: relPath, content }),
-      });
-      saved = res.ok;
+      try {
+        const res = await fetch('/engine-api/write', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: relPath, content }),
+        });
+        saved = res.ok;
+      } catch {
+        saved = false;
+      }
     }
-    if (saved) {
+
+    if (!saved) {
+      try {
+        localStorage.setItem(sourceDraftStorageKey(relPath), content);
+        saved = true;
+        savedAsDraft = true;
+      } catch {
+        saved = false;
+      }
+    }
+
+    if (savedAsDraft) {
+      logOutput(`Rascunho salvo neste dispositivo: ${relPath}. Use uma pasta de projeto para gravar o arquivo físico.`);
+    } else if (saved) {
       logOutput(`${t('savedDiskNotice')} ${relPath}`);
     } else {
-      logOutput(`Erro ao salvar ${relPath} no disco.`);
+      logOutput(`Não foi possível salvar ${relPath}. Verifique as permissões e o espaço disponível.`);
     }
   }
 
