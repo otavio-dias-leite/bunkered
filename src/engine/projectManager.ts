@@ -81,7 +81,7 @@ export function createProjectManagerUI(callbacks: ProjectManagerCallbacks): {
     .catch(() => {});
 
   const root = document.createElement('div');
-  root.id = 'godot-project-manager';
+  root.id = 'otv-project-manager';
   root.style.cssText = `
     position: fixed; inset: 0; z-index: 50;
     background: radial-gradient(circle at 20% 10%, #242a36 0%, #171b22 65%, #11141a 100%);
@@ -89,7 +89,7 @@ export function createProjectManagerUI(callbacks: ProjectManagerCallbacks): {
     font-family: 'Segoe UI', system-ui, sans-serif;
   `;
 
-  // --- Header (Godot style) ---
+  // --- Main header ---
   const header = document.createElement('div');
   header.style.cssText = `
     height: 54px; background: #1c2029; border-bottom: 1px solid #2e3442;
