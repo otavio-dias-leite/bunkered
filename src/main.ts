@@ -572,8 +572,15 @@ const engineEditor = createEngineEditorUI(engineNodes, {
       const blockColors: Record<string, string> = {
         grass: '#6e9f45', dirt: '#8b5a36', stone: '#858b93', sand: '#d6bd78',
         snow: '#e7f2ff', wood: '#8a5835', metal: '#697887',
+        leaves: '#477b3d', glass: '#9bd8df', brick: '#a6533d', gravel: '#77736b', obsidian: '#29243f',
       };
-      const material = new THREE.MeshStandardMaterial({ color: blockColors[blockKind] ?? '#8b929c', roughness: 0.88 });
+      const material = new THREE.MeshStandardMaterial({
+        color: blockColors[blockKind] ?? '#8b929c',
+        roughness: blockKind === 'glass' ? 0.18 : 0.88,
+        metalness: blockKind === 'metal' ? 0.62 : 0,
+        transparent: blockKind === 'glass',
+        opacity: blockKind === 'glass' ? 0.42 : 1,
+      });
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, 0.6), material);
       mesh.castShadow = true; mesh.receiveShadow = true;
       const blockRoot = new THREE.Group();
