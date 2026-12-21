@@ -771,6 +771,7 @@ function syncInventorySlots(person: Person = getControlledPerson()): void {
 }
 
 function setInventoryOpen(open: boolean): void {
+  const wasOpen = !inventoryModal.classList.contains('hidden');
   if (open && !isPlaying) return;
   inventoryModal.classList.toggle('hidden', !open);
   inventoryModal.setAttribute('aria-hidden', String(!open));
@@ -780,7 +781,7 @@ function setInventoryOpen(open: boolean): void {
     syncInventoryEquipment();
     syncInventorySlots();
     if (document.pointerLockElement === canvas) document.exitPointerLock();
-  } else if (isPlaying && optionsModal.classList.contains('hidden')) {
+  } else if (wasOpen && isPlaying && optionsModal.classList.contains('hidden')) {
     canvas.requestPointerLock?.();
   }
 }
