@@ -287,7 +287,7 @@ const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     modalAddNodeTitle: '创建新 3D 节点',
     appliedNotice: '源代码已更新到 src/engine/generatedSceneData.ts 并应用！',
     savedDiskNotice: '已保存文件到磁盘：',
-    hudMenu: '菜单 [ESC]',
+    hudMenu: '菜单',
   },
 };
 
