@@ -32,7 +32,7 @@ export class CameraController {
       fov,
       window.innerWidth / Math.max(1, window.innerHeight),
       0.08,
-      180,
+      72,
     );
     this.camera.layers.enable(0);
     this.camera.layers.enable(1);
@@ -131,11 +131,13 @@ export class CameraController {
       const bobY = isMoving ? Math.sin(time * 11) * 0.035 : Math.sin(time * 2.2) * 0.006;
       const forwardX = -Math.sin(this.yaw);
       const forwardZ = -Math.cos(this.yaw);
+      const downRatio = THREE.MathUtils.clamp(-this.pitch / 1.2, 0, 1);
+      const forwardOffset = 0.28 + downRatio * 0.34;
 
       const eyePos = new THREE.Vector3(
-        targetPosition.x + forwardX * 0.28,
+        targetPosition.x + forwardX * forwardOffset,
         targetPosition.y + 1.44 + bobY,
-        targetPosition.z + forwardZ * 0.28,
+        targetPosition.z + forwardZ * forwardOffset,
       );
 
       if (this.snapNextFrame) {

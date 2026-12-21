@@ -1,13 +1,15 @@
 import * as THREE from 'three';
 import { loadArtTexture } from '../render/textureAtlas';
-import { applyPlanetCurvature } from './planetCurvature';
 
 export interface WorldHandles {
+  groundInst: THREE.InstancedMesh;
   update: (time: number, cameraPos: THREE.Vector3) => void;
+  removeGroundBlockAt: (worldX: number, worldZ: number) => boolean;
+  hasGroundAt: (worldX: number, worldZ: number) => boolean;
 }
 
 function createStylizedSkyDome(sunDir: THREE.Vector3): THREE.Mesh {
-  const geo = new THREE.SphereGeometry(145, 48, 32);
+  const geo = new THREE.SphereGeometry(58, 36, 24);
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
@@ -98,11 +100,12 @@ function createFluffyCloud(scale: number): THREE.Group {
 export function createWorld(scene: THREE.Scene): WorldHandles {
   const sunPosition = new THREE.Vector3(26, 36, -24);
 
-  // Skybox atmosférico + nuvens (sempre centrado na câmera, sem ponto cego)
+  // Skybox atmosférico + neblina suave para ocultar a borda de renderização
   const skyDome = createStylizedSkyDome(sunPosition);
   skyDome.frustumCulled = false;
+  skyDome.renderOrder = -1000;
   scene.add(skyDome);
-  scene.fog = new THREE.Fog('#d6f0ff', 55, 145);
+  scene.fog = new THREE.Fog('#d6f0ff', 24, 54);
 
   // Iluminação
   const hemi = new THREE.HemisphereLight('#e3f4ff', '#4b7d39', 1.05);
@@ -124,18 +127,36 @@ export function createWorld(scene: THREE.Scene): WorldHandles {
   scene.add(sun);
   scene.add(sun.target);
 
-  // Chão verde subdividido com curvatura planetária suave
-  const groundGeo = new THREE.PlaneGeometry(140, 140, 64, 64);
-  const groundMat = new THREE.MeshStandardMaterial({
-    map: loadArtTexture('/textures/grass_ground.png', { repeatX: 28, repeatY: 28 }),
-    roughness: 0.92,
+  // Chão baseado em quadrados do tamanho da cabeça do player (BLOCK = 0.54m)
+  const BLOCK = 0.54;
+  const GRID_HALF = 22;
+  const GRID_SPAN = GRID_HALF * 2 + 1;
+  const groundBlockGeo = new THREE.BoxGeometry(BLOCK, BLOCK, BLOCK);
+  const groundBlockMat = new THREE.MeshStandardMaterial({
+    map: loadArtTexture('/textures/grass_ground.png', { repeatX: 1, repeatY: 1 }),
+    roughness: 0.9,
     metalness: 0.0,
   });
-  applyPlanetCurvature(groundMat);
-  const ground = new THREE.Mesh(groundGeo, groundMat);
-  ground.rotation.x = -Math.PI / 2;
-  ground.receiveShadow = true;
-  scene.add(ground);
+  const groundInst = new THREE.InstancedMesh(groundBlockGeo, groundBlockMat, GRID_SPAN * GRID_SPAN);
+  groundInst.receiveShadow = true;
+  const groundDummy = new THREE.Object3D();
+  const groundRemoved = new Set<string>();
+  const groundIndexMap = new Map<string, number>();
+
+  let gIdx = 0;
+  for (let gx = -GRID_HALF; gx <= GRID_HALF; gx++) {
+    for (let gz = -GRID_HALF; gz <= GRID_HALF; gz++) {
+      groundDummy.position.set(gx * BLOCK, -BLOCK * 0.5, gz * BLOCK);
+      groundDummy.rotation.set(0, 0, 0);
+      groundDummy.scale.set(1, 1, 1);
+      groundDummy.updateMatrix();
+      groundInst.setMatrixAt(gIdx, groundDummy.matrix);
+      groundIndexMap.set(`${gx},${gz}`, gIdx);
+      gIdx++;
+    }
+  }
+  groundInst.instanceMatrix.needsUpdate = true;
+  scene.add(groundInst);
 
   // Nuvens suaves no céu
   const clouds: Array<{ mesh: THREE.Group; baseX: number; speed: number }> = [];
@@ -155,6 +176,7 @@ export function createWorld(scene: THREE.Scene): WorldHandles {
   }
 
   return {
+    groundInst,
     update(time: number, cameraPos: THREE.Vector3): void {
       // Mantém a câmera de sombra alinhada aos texels ao redor do jogador (sem piscar/bugar ao andar)
       const texelSize = (shadowExtent * 2) / 2048;
@@ -168,6 +190,27 @@ export function createWorld(scene: THREE.Scene): WorldHandles {
       for (const cloud of clouds) {
         cloud.mesh.position.x = cloud.baseX + Math.sin(time * cloud.speed * 0.12) * 5.0;
       }
+    },
+    removeGroundBlockAt(worldX: number, worldZ: number): boolean {
+      const gx = Math.round(worldX / BLOCK);
+      const gz = Math.round(worldZ / BLOCK);
+      const key = `${gx},${gz}`;
+      if (groundRemoved.has(key)) return false;
+      const idx = groundIndexMap.get(key);
+      if (idx === undefined) return false;
+      groundRemoved.add(key);
+      groundDummy.position.set(gx * BLOCK, -999, gz * BLOCK);
+      groundDummy.scale.set(0, 0, 0);
+      groundDummy.updateMatrix();
+      groundInst.setMatrixAt(idx, groundDummy.matrix);
+      groundInst.instanceMatrix.needsUpdate = true;
+      return true;
+    },
+    hasGroundAt(worldX: number, worldZ: number): boolean {
+      const gx = Math.round(worldX / BLOCK);
+      const gz = Math.round(worldZ / BLOCK);
+      const key = `${gx},${gz}`;
+      return groundIndexMap.has(key) && !groundRemoved.has(key);
     },
   };
 }

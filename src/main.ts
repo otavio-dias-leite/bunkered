@@ -32,7 +32,7 @@ import { createBlock, executeNodeBlocks } from './engine/blockProgramming';
 import { createProjectManagerUI, type EngineProject } from './engine/projectManager';
 import { EditorViewportController } from './engine/viewportControls';
 import { GENERATED_SCENE_NODES } from './engine/generatedSceneData';
-import { addSmoothCartoonOutline } from './render/textureAtlas';
+import { addSmoothCartoonOutline, loadArtTexture } from './render/textureAtlas';
 import { onLanguageChange, t } from './engine/i18n';
 
 // --- DOM HUD ---
@@ -833,61 +833,131 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.code === 'KeyX' && isPlaying && !e.repeat) {
     if (carriedObject) return;
+    // X: sobe/encaixa apenas no objeto que está na mira (se não tiver nada na mira, nada acontece)
+    cameraController.camera.getWorldDirection(tmpCamDir);
+    const camPos = cameraController.camera.position;
+    let bestNode: GameObject | null = null;
+    let bestProj = 18;
     for (const node of engineNodes) {
       if (node === active || !node.collider.enabled || !node.collider.climbable || !node.root.visible) continue;
-      if (node.collider.blocks <= MAX_CLIMB_BLOCKS) {
-        const d = Math.hypot(
-          active.root.position.x - node.root.position.x,
-          active.root.position.z - node.root.position.z,
-        );
-        if (d < node.collider.radius + 1.05) {
-          attachedCollider = {
-            position: node.root.position,
-            radius: node.collider.radius,
-            blocks: node.collider.blocks,
-            mesh: node.root,
-            climbable: true,
-          };
-          attachOffsetX = 0;
-          attachOffsetZ = 0;
-          active.root.position.set(
-            node.root.position.x,
-            node.collider.blocks * BLOCK_HEIGHT,
-            node.root.position.z,
-          );
-          active.vy = 0;
-          active.isGrounded = true;
-          break;
+      if (node.collider.blocks > MAX_CLIMB_BLOCKS) continue;
+      const dx = node.root.position.x - camPos.x;
+      const dy = node.root.position.y + (node instanceof SpiderBot ? 0.5 : 0.8) - camPos.y;
+      const dz = node.root.position.z - camPos.z;
+      const proj = dx * tmpCamDir.x + dy * tmpCamDir.y + dz * tmpCamDir.z;
+      if (proj > 0.3 && proj < bestProj) {
+        const perpSq = dx * dx + dy * dy + dz * dz - proj * proj;
+        const hitR = node.collider.radius + 0.35;
+        if (perpSq <= hitR * hitR && Math.hypot(active.root.position.x - node.root.position.x, active.root.position.z - node.root.position.z) < 3.6) {
+          bestProj = proj;
+          bestNode = node;
         }
       }
+    }
+    if (bestNode) {
+      attachedCollider = {
+        position: bestNode.root.position,
+        radius: bestNode.collider.radius,
+        blocks: bestNode.collider.blocks,
+        mesh: bestNode.root,
+        climbable: true,
+      };
+      attachOffsetX = 0;
+      attachOffsetZ = 0;
+      active.root.position.set(
+        bestNode.root.position.x,
+        bestNode.collider.blocks * BLOCK_HEIGHT,
+        bestNode.root.position.z,
+      );
+      active.vy = 0;
+      active.isGrounded = true;
     }
     return;
   }
   if (e.code === 'KeyR' && isPlaying && !e.repeat) {
+    const aimRay = new THREE.Raycaster();
+    aimRay.setFromCamera(new THREE.Vector2(0, 0), cameraController.camera);
+
     if (carriedObject) {
-      const dropDist = 1.15;
-      carriedObject.obj.root.position.set(
-        active.root.position.x + Math.sin(active.root.rotation.y) * dropDist,
-        carriedObject.baseY,
-        active.root.position.z + Math.cos(active.root.rotation.y) * dropDist,
-      );
+      // Coloca exatamente onde a mira bate (rente na lateral/topo de outro bloco ou no chão)
+      const solidRoots: THREE.Object3D[] = [world.groundInst];
+      for (const node of engineNodes) {
+        if (node === active || node === carriedObject.obj || !node.collider.enabled || !node.root.visible) continue;
+        if (node instanceof PropObject) solidRoots.push(node.root);
+      }
+      const hits = aimRay.intersectObjects(solidRoots, true);
+      const hit = hits[0];
+      if (!hit || Math.hypot(hit.point.x - active.root.position.x, hit.point.z - active.root.position.z) > 5.5) {
+        return; // Só coloca se houver superfície válida na mira ao alcance
+      }
+
+      const normal = hit.face
+        ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld)
+        : new THREE.Vector3(0, 1, 0);
+      const targetPt = hit.point.clone().addScaledVector(normal, BLOCK_HEIGHT * 0.5);
+      const isVoxel = carriedObject.obj.id.startsWith('ground_blk_');
+      const px = isVoxel ? Math.round(targetPt.x / BLOCK_HEIGHT) * BLOCK_HEIGHT : targetPt.x;
+      const pz = isVoxel ? Math.round(targetPt.z / BLOCK_HEIGHT) * BLOCK_HEIGHT : targetPt.z;
+      const isSideFace = Math.abs(normal.y) < 0.5 && hit.object !== world.groundInst;
+      const hitBaseY = hit.object.getWorldPosition(new THREE.Vector3()).y;
+      const py = isVoxel
+        ? isSideFace
+          ? Math.max(BLOCK_HEIGHT * 0.5, hitBaseY)
+          : Math.max(BLOCK_HEIGHT * 0.5, Math.round((targetPt.y - BLOCK_HEIGHT * 0.5) / BLOCK_HEIGHT) * BLOCK_HEIGHT + BLOCK_HEIGHT * 0.5)
+        : Math.max(carriedObject.baseY, targetPt.y);
+
+      carriedObject.obj.root.position.set(px, py, pz);
       carriedObject = null;
       return;
     }
 
-    let best: { obj: GameObject; dist: number } | null = null;
+    // R: só pega o que estiver exatamente na mira (objeto ou bloco do chão)
+    const pickRoots: THREE.Object3D[] = [world.groundInst];
     for (const node of engineNodes) {
       if (node === active || !node.collider.enabled || !node.root.visible) continue;
-      const d = Math.hypot(
-        active.root.position.x - node.root.position.x,
-        active.root.position.z - node.root.position.z,
-      );
-      if (d < node.collider.radius + 1.35 && (!best || d < best.dist)) {
-        best = { obj: node, dist: d };
-      }
+      pickRoots.push(node.root);
     }
-    if (best) {
-      carriedObject = { obj: best.obj, baseY: best.obj.root.position.y };
+    const hits = aimRay.intersectObjects(pickRoots, true);
+    const hit = hits[0];
+    if (!hit || Math.hypot(hit.point.x - active.root.position.x, hit.point.z - active.root.position.z) > 5.0) {
+      return;
+    }
+
+    if (hit.object === world.groundInst) {
+      if (world.removeGroundBlockAt(hit.point.x, hit.point.z)) {
+        const idx = customNodeSeq++;
+        const blockMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(BLOCK_HEIGHT, BLOCK_HEIGHT, BLOCK_HEIGHT),
+          new THREE.MeshStandardMaterial({
+            map: loadArtTexture('/textures/grass_ground.png', { repeatX: 1, repeatY: 1 }),
+            roughness: 0.9,
+            metalness: 0.0,
+          }),
+        );
+        blockMesh.castShadow = true;
+        blockMesh.receiveShadow = true;
+        addSmoothCartoonOutline(blockMesh, 0.018);
+        blockMesh.position.set(hit.point.x, BLOCK_HEIGHT * 0.5, hit.point.z);
+        scene.add(blockMesh);
+        const blockObj = new PropObject(`ground_blk_${idx}`, `BlocoChao_${idx}`, 'Prop3D', blockMesh, 1, true);
+        worldObj.addChild(blockObj);
+        engineNodes.push(blockObj);
+        carriedObject = { obj: blockObj, baseY: BLOCK_HEIGHT * 0.5 };
+      }
+      return;
+    }
+
+    const matched = engineNodes.find((n) => {
+      if (n === active || !n.collider.enabled) return false;
+      let cur: THREE.Object3D | null = hit.object;
+      while (cur) {
+        if (cur === n.root) return true;
+        cur = cur.parent;
+      }
+      return false;
+    });
+    if (matched) {
+      carriedObject = { obj: matched, baseY: matched.root.position.y };
     }
     return;
   }
@@ -1053,7 +1123,7 @@ function updatePersonEntity(
       } else {
         carriedObject.obj.root.position.set(
           person.root.position.x,
-          person.root.position.y + 1.65,
+          person.root.position.y + 1.92,
           person.root.position.z,
         );
       }
@@ -1095,6 +1165,12 @@ function updatePersonEntity(
       0.16,
     );
 
+    const groundFloorY = world.hasGroundAt(person.root.position.x, person.root.position.z)
+      ? supportY
+      : supportY > 0
+        ? supportY
+        : -12;
+
     if (attachedCollider) {
       person.root.position.x = attachedCollider.position.x + attachOffsetX;
       person.root.position.z = attachedCollider.position.z + attachOffsetZ;
@@ -1109,17 +1185,22 @@ function updatePersonEntity(
       );
       person.vy = Math.max(0, person.vy * 0.5);
       person.isGrounded = false;
-    } else if (person.root.position.y > supportY || person.vy > 0) {
+    } else if (person.root.position.y > groundFloorY || person.vy > 0) {
       person.isGrounded = false;
       person.vy -= 24.5 * dt;
       person.root.position.y += person.vy * dt;
-      if (person.root.position.y <= supportY) {
-        person.root.position.y = supportY;
+      if (person.root.position.y <= groundFloorY) {
+        person.root.position.y = groundFloorY;
         person.vy = 0;
         person.isGrounded = true;
       }
     } else {
-      person.root.position.y = supportY;
+      person.root.position.y = groundFloorY;
+      person.isGrounded = true;
+    }
+    if (person.root.position.y < -8) {
+      person.root.position.copy(person.homePos);
+      person.vy = 0;
       person.isGrounded = true;
     }
 
@@ -1433,49 +1514,6 @@ function gameLoop(now: number): void {
 }
 
 requestAnimationFrame(gameLoop);
-
-
-// --- Central de distribuição: instaladores nativos e instalação PWA ---
-const downloadModal = document.getElementById('download-modal') as HTMLElement;
-const downloadButton = document.getElementById('btn-download') as HTMLButtonElement;
-const closeDownloadButton = document.getElementById('btn-download-close') as HTMLButtonElement;
-const installWebButton = document.getElementById('btn-install-web') as HTMLButtonElement;
-const installHelp = document.getElementById('install-help') as HTMLParagraphElement;
-
-interface InstallPromptEvent extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
-}
-
-let pendingInstallPrompt: InstallPromptEvent | null = null;
-
-downloadButton.addEventListener('click', () => downloadModal.classList.remove('hidden'));
-closeDownloadButton.addEventListener('click', () => downloadModal.classList.add('hidden'));
-downloadModal.addEventListener('click', (event) => {
-  if (event.target === downloadModal) downloadModal.classList.add('hidden');
-});
-
-window.addEventListener('beforeinstallprompt', (event) => {
-  event.preventDefault();
-  pendingInstallPrompt = event as InstallPromptEvent;
-});
-
-installWebButton.addEventListener('click', async () => {
-  if (pendingInstallPrompt) {
-    await pendingInstallPrompt.prompt();
-    const choice = await pendingInstallPrompt.userChoice;
-    installHelp.textContent = choice.outcome === 'accepted'
-      ? 'O navegador iniciou a instalação.'
-      : 'Instalação cancelada. Você pode tentar novamente pelo menu do navegador.';
-    pendingInstallPrompt = null;
-    return;
-  }
-
-  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
-  installHelp.textContent = isIOS
-    ? 'No Safari, toque em Compartilhar e depois em Adicionar à Tela de Início.'
-    : 'No Chrome ou Edge, abra o menu do navegador e escolha Instalar aplicativo ou Criar atalho.';
-});
 
 if ('serviceWorker' in navigator && window.location.protocol === 'https:' && window.location.hostname !== 'localhost') {
   window.addEventListener('load', () => {

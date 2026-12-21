@@ -105,7 +105,7 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
   headGroup.position.y = HEAD_BASE_Y - 0.54;
 
   const headCube = new THREE.Mesh(
-    createMappedRoundedBox(0.62, 0.54, 0.58, 0.065, ATLAS_SIZE, ATLAS_SIZE, {
+    createMappedRoundedBox(0.54, 0.54, 0.54, 0.065, ATLAS_SIZE, ATLAS_SIZE, {
       pz: cell(0, 0),
       px: cell(1, 0),
       nx: cell(2, 0),
@@ -130,7 +130,7 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
     ),
     mat,
   );
-  leftEar.position.set(0.32, -0.04, 0.01);
+  leftEar.position.set(0.28, -0.04, 0.01);
   addSmoothCartoonOutline(leftEar, 0.013);
 
   const rightEar = new THREE.Mesh(
@@ -145,7 +145,7 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
     ),
     mat,
   );
-  rightEar.position.set(-0.32, -0.04, 0.01);
+  rightEar.position.set(-0.28, -0.04, 0.01);
   addSmoothCartoonOutline(rightEar, 0.013);
   headGroup.add(leftEar, rightEar);
 

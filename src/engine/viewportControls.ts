@@ -31,7 +31,7 @@ export class EditorViewportController {
       58,
       window.innerWidth / Math.max(1, window.innerHeight),
       0.1,
-      200,
+      85,
     );
     this.camera.position.copy(this.flyPos);
 

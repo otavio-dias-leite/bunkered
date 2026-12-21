@@ -178,7 +178,30 @@ export function createProjectManagerUI(callbacks: ProjectManagerCallbacks): {
 
   const btnNew = makeToolBtn('#2d6da3', '#478cbf');
   const btnImport = makeToolBtn('#282e3b', '#414b5e');
-  toolbar.append(searchInp, btnNew, btnImport);
+  const btnDownloadApp = makeToolBtn('#1f6f43', '#2ea05f');
+  toolbar.append(searchInp, btnNew, btnImport, btnDownloadApp);
+
+  let deferredInstallPrompt: { prompt: () => Promise<void> } | null = null;
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e as unknown as { prompt: () => Promise<void> };
+  });
+
+  btnDownloadApp.onclick = async () => {
+    if (deferredInstallPrompt) {
+      await deferredInstallPrompt.prompt();
+      deferredInstallPrompt = null;
+      return;
+    }
+    const launcherHtml = `<!doctype html><html><head><meta charset="utf-8"><title>Otv IA Game Engine</title><script>location.href=${JSON.stringify(window.location.href)};</script></head><body>Abrindo Otv IA Game Engine...</body></html>`;
+    const blob = new Blob([launcherHtml], { type: 'text/html' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'Otv-IA-Game-Engine.html';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   // Split: List + Right Action Column
   const split = document.createElement('div');
@@ -553,6 +576,7 @@ export function createProjectManagerUI(callbacks: ProjectManagerCallbacks): {
     searchInp.placeholder = t('pmSearchPlaceholder');
     btnNew.textContent = t('pmNewProject');
     btnImport.textContent = t('pmImportFolder');
+    btnDownloadApp.textContent = t('pmDownloadApp');
     btnEdit.textContent = t('pmEdit');
     btnRun.textContent = t('pmRun');
     btnRemove.textContent = t('pmRemove');
