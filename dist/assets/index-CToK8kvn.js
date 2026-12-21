@@ -2455,7 +2455,15 @@ version 0.8.2
     display: flex; align-items: center; justify-content: space-between; padding: 0 20px;
     gap: 16px;
   `;const u=document.createElement("div");u.style.cssText="display:flex;align-items:center;gap:10px;",u.innerHTML=`
-    <div style="width:28px;height:28px;border-radius:6px;background:linear-gradient(135deg,#478cbf,#2b5d87);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;color:#fff;box-shadow:0 2px 8px rgba(71,140,191,0.4);">O</div>
+    <svg width="34" height="34" viewBox="0 0 64 64" style="border-radius:7px;border:2px solid #0b0e14;background:#1e293b;flex-shrink:0;">
+      <rect x="8" y="10" width="48" height="46" rx="8" fill="#f0b890" stroke="#141016" stroke-width="4"/>
+      <path d="M6 22 Q20 6 36 12 Q52 6 58 22 L56 26 Q38 18 10 26 Z" fill="#593625" stroke="#141016" stroke-width="3"/>
+      <rect x="15" y="28" width="12" height="14" rx="3" fill="#ffffff" stroke="#141016" stroke-width="2.5"/>
+      <rect x="37" y="28" width="12" height="14" rx="3" fill="#ffffff" stroke="#141016" stroke-width="2.5"/>
+      <circle cx="21" cy="35" r="4" fill="#11131a"/>
+      <circle cx="43" cy="35" r="4" fill="#11131a"/>
+      <path d="M23 47 Q32 54 41 47" fill="none" stroke="#9c5636" stroke-width="3.5" stroke-linecap="round"/>
+    </svg>
     <div>
       <div id="pm-title" style="font-size:14px;font-weight:700;letter-spacing:0.6px;color:#f8fafc;"></div>
       <div id="pm-sub" style="font-size:11px;color:#8fa1b8;"></div>
