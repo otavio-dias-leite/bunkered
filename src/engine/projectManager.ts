@@ -7,7 +7,7 @@ import {
   type WorldQualityLevel,
 } from './graphicsSettings';
 
-export type ProjectTemplate = 'arena' | 'sandbox' | 'combat';
+export type ProjectTemplate = 'blank' | 'arena' | 'sandbox' | 'combat';
 
 export interface EngineProject {
   id: string;
@@ -36,31 +36,19 @@ export function createProjectManagerUI(callbacks: ProjectManagerCallbacks): {
 } {
   let rootWorkspacePath = 'otv-ia-game-engine (Local Workspace)';
   let projects: EngineProject[] = loadStoredProjects();
-  let selectedId: string = projects[0]?.id ?? 'builtin_arena';
+  let selectedId: string = projects[0]?.id ?? '';
   let activeTab: 'local' | 'templates' = 'local';
   let searchQuery = '';
 
   function loadStoredProjects(): EngineProject[] {
-    const builtin: EngineProject = {
-      id: 'builtin_arena',
-      name: 'Otv IA Arena 3D (Chibi & SpiderBot)',
-      path: rootWorkspacePath,
-      template: 'arena',
-      renderer: 'Forward+',
-      updatedAt: new Date().toLocaleDateString(),
-      isBuiltin: true,
-    };
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as EngineProject[];
-        const others = parsed.filter((p) => p.id !== 'builtin_arena');
-        return [builtin, ...others];
-      }
+      if (!raw) return [];
+      const parsed = JSON.parse(raw) as EngineProject[];
+      return Array.isArray(parsed) ? parsed.filter((p) => p.id !== 'builtin_arena') : [];
     } catch {
-      // ignore storage errors
+      return [];
     }
-    return [builtin];
   }
 
   function persistProjects(createSlug?: string, projectMeta?: EngineProject): void {
@@ -337,7 +325,7 @@ export function createProjectManagerUI(callbacks: ProjectManagerCallbacks): {
   const optT3 = document.createElement('option');
   optT3.value = 'combat';
   selTemplate.append(optT2, optT1, optT3);
-  selTemplate.value = 'sandbox';
+  selTemplate.value = 'blank';
 
   const lblRenderer = document.createElement('label');
   lblRenderer.style.cssText = 'font-size:12px;color:#9fb0c7;font-weight:600;';
@@ -434,7 +422,7 @@ export function createProjectManagerUI(callbacks: ProjectManagerCallbacks): {
       id: `local_${Date.now()}`,
       name: picked.name,
       path: picked.pathLabel,
-      template: 'arena',
+      template: 'blank',
       renderer: 'Forward+',
       updatedAt: new Date().toLocaleDateString(),
       localFiles: picked.files,
@@ -469,7 +457,7 @@ export function createProjectManagerUI(callbacks: ProjectManagerCallbacks): {
       id: `proj_${Date.now()}`,
       name,
       path: inpPath.value.trim() || `projects/${slug}`,
-      template: selTemplate.value as ProjectTemplate,
+      template: 'blank',
       renderer: selRenderer.value as EngineProject['renderer'],
       updatedAt: new Date().toLocaleDateString(),
       dirHandle: pendingModalHandle,
@@ -486,11 +474,11 @@ export function createProjectManagerUI(callbacks: ProjectManagerCallbacks): {
     return projects.find((p) => p.id === selectedId) ?? projects[0] ?? null;
   }
 
-  btnEdit.onclick = () => callbacks.onOpenProjectEngine(getSelectedProject());
-  btnRun.onclick = () => callbacks.onRunProject(getSelectedProject());
+  btnEdit.onclick = () => { const project = getSelectedProject(); if (project) callbacks.onOpenProjectEngine(project); };
+  btnRun.onclick = () => { const project = getSelectedProject(); if (project) callbacks.onRunProject(project); };
   btnRemove.onclick = () => {
     const cur = getSelectedProject();
-    if (!cur || cur.isBuiltin) return;
+    if (!cur) return;
     projects = projects.filter((p) => p.id !== cur.id);
     selectedId = projects[0]?.id ?? '';
     persistProjects();
@@ -528,9 +516,7 @@ export function createProjectManagerUI(callbacks: ProjectManagerCallbacks): {
 
     if (activeTab === 'templates') {
       const templates: Array<{ template: ProjectTemplate; title: string; desc: string }> = [
-        { template: 'arena', title: t('pmTemplateArena'), desc: 'Player Chibi + Jaqueta/Chapéu + NPC Policial + NPC Civil + Robô Aranha 3D + Multiplayer LAN' },
-        { template: 'combat', title: t('pmTemplateCombat'), desc: 'Foco em combate 3D com IA do Policial vs Robô Aranha Quadrupede' },
-        { template: 'sandbox', title: t('pmTemplateSandbox'), desc: 'Mundo plano infinito estilo esfera pronto para adicionar novos nós 3D e blocos' },
+        { template: 'blank', title: 'Projeto em branco', desc: 'Cena vazia. Adicione manualmente objetos, módulos, terreno e blocos.' },
       ];
       for (const tpl of templates) {
         const card = document.createElement('div');
@@ -623,8 +609,8 @@ export function createProjectManagerUI(callbacks: ProjectManagerCallbacks): {
     }
 
     const cur = getSelectedProject();
-    btnRemove.disabled = Boolean(cur?.isBuiltin);
-    btnRemove.style.opacity = cur?.isBuiltin ? '0.45' : '1';
+    btnRemove.disabled = !cur;
+    btnRemove.style.opacity = cur ? '1' : '0.45';
   }
 
   function applyTranslations(): void {
