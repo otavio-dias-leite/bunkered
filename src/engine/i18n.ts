@@ -99,7 +99,7 @@ const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     modalAddNodeTitle: 'Criar Novo Nó 3D (Instantiate)',
     appliedNotice: 'Código-fonte atualizado em src/engine/generatedSceneData.ts e projeto aplicado!',
     savedDiskNotice: 'Arquivo salvo no projeto:',
-    hudMenu: 'MENU [ESC]',
+    hudMenu: 'MENU',
   },
   en: {
     engineTitle: 'OTV IA GAME ENGINE',
@@ -193,7 +193,7 @@ const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     modalAddNodeTitle: 'Create New 3D Node (Instantiate)',
     appliedNotice: 'Source code saved to src/engine/generatedSceneData.ts and applied!',
     savedDiskNotice: 'Saved file to disk:',
-    hudMenu: 'MENU [ESC]',
+    hudMenu: 'MENU',
   },
   'zh-CN': {
     engineTitle: 'OTV IA 游戏引擎',
