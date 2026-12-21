@@ -201,9 +201,7 @@ export function createEngineEditorUI(
   };
   toolBtnsRow.append(btnSelectTool, btnMoveTool, btnRotateTool, btnScaleTool, btnSnapTool, btnAddNode, btnImportModel);
 
-  const flyHintEl = document.createElement('span');
-  flyHintEl.style.cssText = 'font-size:11px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
-  viewportToolbar.append(toolBtnsRow, flyHintEl);
+  viewportToolbar.appendChild(toolBtnsRow);
 
   // ==================== LEFT DOCK: SCENE TREE + FILESYSTEM ====================
   const leftDock = document.createElement('div');
