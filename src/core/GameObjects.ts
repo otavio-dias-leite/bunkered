@@ -386,6 +386,11 @@ export class Person extends Character {
     this.eyeColor = hex;
     this.rig.setEyeColor(hex);
   }
+
+  setSkinColor(hex: string): void {
+    this.rig.setSkinColor(hex);
+    this.skinPreset = hex;
+  }
 }
 
 /**
