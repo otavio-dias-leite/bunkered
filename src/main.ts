@@ -576,6 +576,22 @@ const engineEditor = createEngineEditorUI(engineNodes, {
   },
   onSpawnNode: (tpl: SpawnableNodeTemplate) => {
     const idx = customNodeSeq++;
+    if (tpl.startsWith('terrain_')) {
+      const style = tpl.slice('terrain_'.length) as 'grass' | 'sand' | 'snow' | 'stone';
+      world.setTerrainStyle(style);
+      world.setTerrainEnabled(true);
+      const existingTerrain = engineNodes.find((node) => node.nodeType === 'Terrain3D');
+      if (existingTerrain) {
+        existingTerrain.name = `Terreno (${style})`;
+        return existingTerrain;
+      }
+      const terrainNode = new GameObject(`terrain_${idx}`, `Terreno (${style})`, 'Terrain3D', new THREE.Group());
+      terrainNode.removable = true;
+      terrainNode.collider.enabled = false;
+      worldObj.addChild(terrainNode);
+      engineNodes.push(terrainNode);
+      return terrainNode;
+    }
     if (tpl === 'box' || tpl === 'sphere' || tpl === 'cylinder') {
       const geo =
         tpl === 'box'
@@ -650,14 +666,18 @@ const engineEditor = createEngineEditorUI(engineNodes, {
       botNode.blocks = [createBlock('on_process'), createBlock('move_toward', 'player', '2.5')];
       scene.add(botNode.root);
       worldObj.addChild(botNode);
-      engineNodes.push(botNode);
+      engineNodes.push(...collectHierarchy(botNode));
       return botNode;
     }
     return null;
   },
   onDeleteNode: (node) => {
     const idx = engineNodes.findIndex((n) => n.id === node.id);
-    if (idx !== -1) engineNodes.splice(idx, 1);
+    const descendants = collectHierarchy(node);
+    for (const child of descendants) {
+      const childIndex = engineNodes.findIndex((n) => n.id === child.id);
+      if (childIndex !== -1) engineNodes.splice(childIndex, 1);
+    }
     worldObj.removeChild(node);
     scene.remove(node.root);
   },
