@@ -7,6 +7,12 @@ const required = [
   'manifest.webmanifest',
   'sw.js',
   'otv-icon.svg',
+  'textures/block_foundation.jpg',
+  'textures/block_stone.jpg',
+  'textures/block_dirt.jpg',
+  'textures/block_grass.png',
+  'textures/expr_normal.png',
+  'textures/player_skin.png',
 ];
 
 for (const file of required) {
@@ -39,5 +45,10 @@ if (!bundles.some((name) => name.endsWith('.js')) || !bundles.some((name) => nam
   throw new Error('The production JavaScript or CSS bundle is missing.');
 }
 
-console.log('Production bundle smoke check passed.');
+const scriptRefs = [...html.matchAll(/(?:src|href)=[\"']([^\"']+)[\"']/g)].map((match) => match[1]);
+if (scriptRefs.some((ref) => ref.startsWith('/assets/'))) {
+  throw new Error('A production asset still uses a domain-root path and will break on project Pages URLs.');
+}
+
+console.log('Production bundle and texture smoke check passed.');
 console.log(`Verified: ${required.join(', ')} and ${bundles.length} bundled asset(s).`);
