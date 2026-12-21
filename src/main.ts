@@ -559,7 +559,7 @@ const engineEditor = createEngineEditorUI(engineNodes, {
     engineNodes.push(...collectHierarchy(node));
     return node;
   },
-  onSpawnNode: (tpl: SpawnableNodeTemplate, parentNode?: GameObject) => {
+  onSpawnObject: (tpl: SpawnableNodeTemplate, parentNode?: GameObject) => {
     const idx = customNodeSeq++;
     const targetParent = parentNode && parentNode.nodeType !== 'World' ? parentNode : worldObj;
     const attachNode = (node: GameObject): void => {
@@ -1104,7 +1104,7 @@ canvas.addEventListener('mousedown', (e) => {
       e,
       canvas,
       engineNodes.map((n) => ({ id: n.id, object: n.root })),
-      (id) => engineEditor.selectNodeById(id),
+      (id) => engineEditor.selectObjectById(id),
     );
     return;
   }
