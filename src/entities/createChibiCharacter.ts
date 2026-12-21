@@ -16,6 +16,7 @@ export interface ChibiCharacter {
   leftLeg: THREE.Group;
   rightLeg: THREE.Group;
   headGroup: THREE.Group;
+  handMount: THREE.Group;
   setBodyVisible: (visible: boolean) => void;
   setWeapon: (id: WeaponId | 'none' | null) => void;
   hasWeapon: () => boolean;
@@ -817,6 +818,7 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
     leftLeg,
     rightLeg,
     headGroup,
+    handMount,
     setBodyVisible,
     setWeapon,
     hasWeapon,

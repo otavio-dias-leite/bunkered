@@ -129,11 +129,13 @@ export class CameraController {
 
     if (this.mode === 'first_person') {
       const bobY = isMoving ? Math.sin(time * 11) * 0.035 : Math.sin(time * 2.2) * 0.006;
+      const forwardX = -Math.sin(this.yaw);
+      const forwardZ = -Math.cos(this.yaw);
 
       const eyePos = new THREE.Vector3(
-        targetPosition.x,
+        targetPosition.x + forwardX * 0.28,
         targetPosition.y + 1.44 + bobY,
-        targetPosition.z,
+        targetPosition.z + forwardZ * 0.28,
       );
 
       if (this.snapNextFrame) {

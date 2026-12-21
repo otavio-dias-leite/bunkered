@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 export const planetCurvatureUniforms = {
   uPlanetOrigin: { value: new THREE.Vector3(0, 0, 0) },
-  uCurvature: { value: 0.0055 },
+  uCurvature: { value: 0.0 },
 };
 
 export function applyPlanetCurvature(mat: THREE.Material): void {

@@ -14,7 +14,6 @@ import {
   type ColliderBody,
 } from './physics/collision';
 import { createWorld } from './world/createWorld';
-import { planetCurvatureUniforms } from './world/planetCurvature';
 import { nearestWrappedCoord, wrapCoord } from './world/wrapWorld';
 import {
   Character,
@@ -1380,14 +1379,12 @@ function gameLoop(now: number): void {
     }
   }
 
-  // Câmera & Curvatura Planetária
+  // Câmera (sem deformar ou deslocar objetos pela perspectiva/câmera)
   if (appMode === 'editor') {
     viewportControls.update(dt);
-    planetCurvatureUniforms.uPlanetOrigin.value.copy(viewportControls.camera.position);
     world.update(elapsed, viewportControls.camera.position);
   } else {
     cameraController.update(activePlayer.root.position, dt, elapsed, playerMoving);
-    planetCurvatureUniforms.uPlanetOrigin.value.copy(activePlayer.root.position);
     world.update(elapsed, cameraController.camera.position);
   }
 

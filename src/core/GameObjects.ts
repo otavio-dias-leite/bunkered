@@ -312,7 +312,7 @@ export class Person extends Character {
     bodyFolder.addChild(membersFolder);
 
     const invFolder = new FolderObject(`${id}_inventory`, 'Inventario', rig.root);
-    invFolder.addChild(new PartObject(`${id}_weapon`, 'Arma', 'Weapon3D', new THREE.Object3D()));
+    invFolder.addChild(new PartObject(`${id}_weapon`, 'Arma', 'Weapon3D', rig.handMount));
     invFolder.addChild(new PartObject(`${id}_jacket`, 'Jaqueta', 'Accessory3D', new THREE.Object3D()));
     invFolder.addChild(new PartObject(`${id}_hat`, 'Chapeu', 'Accessory3D', new THREE.Object3D()));
 

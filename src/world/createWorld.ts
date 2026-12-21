@@ -120,7 +120,9 @@ export function createWorld(scene: THREE.Scene): WorldHandles {
   sun.shadow.camera.top = shadowExtent;
   sun.shadow.camera.bottom = -shadowExtent;
   sun.shadow.bias = -0.0005;
+  sun.shadow.normalBias = 0.02;
   scene.add(sun);
+  scene.add(sun.target);
 
   // Chão verde subdividido com curvatura planetária suave
   const groundGeo = new THREE.PlaneGeometry(140, 140, 64, 64);
@@ -154,10 +156,15 @@ export function createWorld(scene: THREE.Scene): WorldHandles {
 
   return {
     update(time: number, cameraPos: THREE.Vector3): void {
+      // Mantém a câmera de sombra alinhada aos texels ao redor do jogador (sem piscar/bugar ao andar)
+      const texelSize = (shadowExtent * 2) / 2048;
+      const sx = Math.round(cameraPos.x / texelSize) * texelSize;
+      const sz = Math.round(cameraPos.z / texelSize) * texelSize;
+      sun.target.position.set(sx, 0, sz);
+      sun.position.set(sx + sunPosition.x, sunPosition.y, sz + sunPosition.z);
+      sun.target.updateMatrixWorld();
+
       skyDome.position.copy(cameraPos);
-      // Desloca o chão em múltiplos exatos do tile (5m) para ser 100% contínuo sem bordas
-      ground.position.x = Math.round(cameraPos.x / 5) * 5;
-      ground.position.z = Math.round(cameraPos.z / 5) * 5;
       for (const cloud of clouds) {
         cloud.mesh.position.x = cloud.baseX + Math.sin(time * cloud.speed * 0.12) * 5.0;
       }
