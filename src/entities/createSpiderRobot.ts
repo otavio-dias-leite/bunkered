@@ -39,6 +39,8 @@ export interface SpiderRobot {
     playerPos: THREE.Vector3,
     onDealDamage: (dmg: number) => void,
     onShootLaser?: (origin: THREE.Vector3, dir: THREE.Vector3) => void,
+    controlled?: boolean,
+    controlledMoving?: boolean,
   ) => void;
 }
 
@@ -318,6 +320,8 @@ export function createSpiderRobot(): SpiderRobot {
     playerPos: THREE.Vector3,
     onDealDamage: (dmg: number) => void,
     onShootLaser?: (origin: THREE.Vector3, dir: THREE.Vector3) => void,
+    controlled = false,
+    controlledMoving = false,
   ): void => {
     attackCooldown = Math.max(0, attackCooldown - dt);
     laserCooldown = Math.max(0, laserCooldown - dt);
@@ -410,15 +414,15 @@ export function createSpiderRobot(): SpiderRobot {
     const dz = playerPos.z - root.position.z;
     const dist = Math.hypot(dx, dz);
 
-    let isWalking = false;
-    if (dist > 0.01) {
+    let isWalking = controlled ? controlledMoving : false;
+    if (!controlled && dist > 0.01) {
       const targetYaw = Math.atan2(dx, dz);
       let diff = ((targetYaw - root.rotation.y + Math.PI) % (Math.PI * 2)) - Math.PI;
       if (diff < -Math.PI) diff += Math.PI * 2;
       root.rotation.y += diff * (1 - Math.exp(-6 * dt));
     }
 
-    if (dist > 1.05 && dist < 24) {
+    if (!controlled && dist > 1.05 && dist < 24) {
       isWalking = true;
       const moveSpeed = 2.65;
       root.position.x += (dx / dist) * moveSpeed * dt;
@@ -439,7 +443,7 @@ export function createSpiderRobot(): SpiderRobot {
         laserCooldown = 2.8;
         laserActiveTimer = 1.05;
       }
-    } else if (dist <= 1.65 && attackCooldown <= 0) {
+    } else if (!controlled && dist <= 1.65 && attackCooldown <= 0) {
       const isMounted = playerPos.y > 0.35;
       attackCooldown = 1.2;
       attackAnimTimer = 0.44;
