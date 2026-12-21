@@ -144,14 +144,13 @@ export class CameraController {
       const bobY = isMoving ? Math.sin(time * 11) * 0.025 : Math.sin(time * 2.2) * 0.004;
       const forwardX = -Math.sin(this.yaw);
       const forwardZ = -Math.cos(this.yaw);
-      const upRatio = THREE.MathUtils.clamp(this.pitch / 1.36, 0, 1);
-      // Mantém a câmera recuada também quando olha reto: mesma folga frontal
-      // usada ao olhar para baixo, evitando a sensação de câmera dentro do torso.
+      // Recuo frontal constante: a inclinação vertical não altera a distância
+      // da câmera em relação ao personagem.
       const forwardOffset = 0.42;
 
       this._eyePos.set(
         targetPosition.x + forwardX * forwardOffset,
-        targetPosition.y + 1.44 + bobY - upRatio * 0.02,
+        targetPosition.y + 1.44 + bobY,
         targetPosition.z + forwardZ * forwardOffset,
       );
 
@@ -193,9 +192,9 @@ export class CameraController {
     const extraHeight = THREE.MathUtils.lerp(0.12, 1.76, centerBlend);
 
     this._desiredPos.set(
-      this._eyePos.x - this._lookDir.x * this.distance + rightX * shoulderRight,
-      Math.max(0.45, this._eyePos.y - this._lookDir.y * this.distance + extraHeight),
-      this._eyePos.z - this._lookDir.z * this.distance + rightZ * shoulderRight,
+      this._eyePos.x - forwardX * this.distance + rightX * shoulderRight,
+      Math.max(0.45, this._eyePos.y - sinPitch * this.distance + extraHeight),
+      this._eyePos.z - forwardZ * this.distance + rightZ * shoulderRight,
     );
 
     if (this.snapNextFrame) {
