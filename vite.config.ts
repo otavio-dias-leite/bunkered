@@ -210,6 +210,7 @@ function engineFsPlugin(): Plugin {
 }
 
 export default defineConfig({
+  base: './',
   plugins: [localMultiplayerPlugin(), engineFsPlugin()],
   server: {
     host: true,
