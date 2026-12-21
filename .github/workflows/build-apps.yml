@@ -1,6 +1,8 @@
 name: Build desktop and Android apps
 
 on:
+  pull_request:
+    branches: [main]
   push:
     branches: [main, feature/multiplatform-release]
     tags: ['v*']
