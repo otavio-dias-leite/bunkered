@@ -1640,8 +1640,16 @@ function updatePersonEntity(
             moveSpeedRatio = 0.9; person.state = 'moving';
           } else person.state = 'attacking';
           if (person.fireCooldown <= 0 && botDist < 14 && person.hasEquippedWeapon()) {
-            _aimSpotVec.set(targetBot.root.position.x, targetBot.root.position.y + 0.55, targetBot.root.position.z);
-            performPersonAttack(person, targets, _aimSpotVec);
+            // Evita disparar quando o jogador ativo estiver entre o companheiro e o alvo.
+            const playerX = activePlayer.root.position.x - person.root.position.x;
+            const playerZ = activePlayer.root.position.z - person.root.position.z;
+            const projection = (playerX * bx + playerZ * bz) / Math.max(botDist * botDist, 0.001);
+            const perpendicular = Math.abs(playerX * bz - playerZ * bx) / Math.max(botDist, 0.001);
+            const friendlyInLine = projection > 0 && projection < 1 && perpendicular < 0.9;
+            if (!friendlyInLine) {
+              _aimSpotVec.set(targetBot.root.position.x, targetBot.root.position.y + 0.55, targetBot.root.position.z);
+              performPersonAttack(person, targets, _aimSpotVec);
+            }
           }
         } else {
           person.rig.setAiming(false);
