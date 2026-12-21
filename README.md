@@ -10,7 +10,7 @@ Engine 3D de criação e execução de projetos, construído com Three.js, TypeS
 
 ## Desenvolvimento
 
-Requisitos: Node.js 20+ e npm.
+Requisitos: Node.js 24.12+ e npm.
 
 ```bash
 npm install
