@@ -1913,6 +1913,26 @@ function gameLoop(now: number): void {
       }
       node.root.userData.playerAttackCooldown = Math.max(0, Number(node.root.userData.playerAttackCooldown ?? 0) - dt);
       }
+      // O SpiderBot usa os mesmos colisores do mundo e dos objetos que os personagens.
+      const botTerrain = world.getNearbyTerrainColliders(node.root.position.x, node.root.position.z, node.root.position.y);
+      _collidersScratch.length = 0;
+      for (let i = 0; i < botTerrain.length; i++) _collidersScratch.push(botTerrain[i]);
+      let botColliderIndex = 0;
+      for (const other of engineNodes) {
+        if (other === node || !other.collider.enabled || !other.root.visible || carriedObject?.obj === other) continue;
+        if (other instanceof SpiderBot && !other.robot.hasCollision) continue;
+        let body = _colliderBodyPool[botColliderIndex];
+        if (!body) {
+          body = { position: other.root.position, radius: other.collider.radius, blocks: other.collider.blocks, mesh: other.root, climbable: other.collider.climbable, isStatic: other.collider.isStatic };
+          _colliderBodyPool[botColliderIndex] = body;
+        } else {
+          body.position = other.root.position; body.radius = other.collider.radius; body.blocks = other.collider.blocks;
+          body.mesh = other.root; body.climbable = other.collider.climbable; body.isStatic = other.collider.isStatic;
+        }
+        botColliderIndex++;
+        _collidersScratch.push(body);
+      }
+      resolvePlayerCollisions(node.root.position, 0.45, node.vy, spiderMoving, _collidersScratch);
       node.robot.update(dt, elapsed, activePlayer.root.position, () => {}, undefined, true, spiderMoving);
       node.syncFromRobot();
       runBodyPhysics(node, node, node.physics.gravity, 0.45, 0, dt);
