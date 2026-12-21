@@ -33,7 +33,7 @@ export interface EngineEditorCallbacks {
   onResetScene: () => void;
   onSelectNode: (node: GameObject) => void;
   onToolChange: (tool: GizmoTool, snap: boolean) => void;
-  onSpawnNode: (template: SpawnableNodeTemplate) => GameObject | null;
+  onSpawnNode: (template: SpawnableNodeTemplate, parent?: GameObject) => GameObject | null;
   onImportModel?: (name: string, root: THREE.Group) => GameObject;
   onDeleteNode: (node: GameObject) => void;
   onAssignPlayerAI?: (charNode: Character) => void;
@@ -350,6 +350,12 @@ export function createEngineEditorUI(
   addNodeTitle.style.cssText = 'font-size:14px;font-weight:700;color:#fff;margin-bottom:4px;';
   const addNodeList = document.createElement('div');
   addNodeList.style.cssText = 'display:flex;flex-direction:column;gap:6px;';
+  const childModeLabel = document.createElement('label');
+  childModeLabel.style.cssText = 'display:flex;align-items:center;gap:8px;color:#cbd5e1;font-size:12px;padding:6px 2px;';
+  const childModeToggle = document.createElement('input');
+  childModeToggle.type = 'checkbox';
+  childModeLabel.append(childModeToggle, document.createTextNode('Montar como subobjeto do selecionado'));
+  addNodeCard.append(addNodeTitle, childModeLabel, addNodeList);
   const spawnOptions: Array<{ tpl: SpawnableNodeTemplate; label: string }> = [
     { tpl: 'box', label: 'Objeto -> Prop3D (Bloco / Parede)' },
     { tpl: 'sphere', label: 'Objeto -> Prop3D (Esfera)' },
@@ -375,7 +381,7 @@ export function createEngineEditorUI(
     b.style.padding = '8px 10px';
     b.textContent = opt.label;
     b.onclick = () => {
-      const created = callbacks.onSpawnNode(opt.tpl);
+      const created = callbacks.onSpawnNode(opt.tpl, childModeToggle.checked ? selectedNode : undefined);
       addNodeModal.style.display = 'none';
       if (created) {
         selectedNode = created;
@@ -390,7 +396,7 @@ export function createEngineEditorUI(
   }
   const btnCancelAdd = makeBtn('#3b2226', '#7f353d');
   btnCancelAdd.onclick = () => { addNodeModal.style.display = 'none'; };
-  addNodeCard.append(addNodeTitle, addNodeList, btnCancelAdd);
+  addNodeCard.append(btnCancelAdd);
   addNodeModal.appendChild(addNodeCard);
 
   root.append(
