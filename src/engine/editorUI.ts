@@ -817,6 +817,8 @@ export function createEngineEditorUI(
         if (res.ok) {
           const data = (await res.json()) as { files: string[] };
           projectFiles = data.files;
+        } else {
+          projectFiles = ['src/main.ts', 'src/core/GameObjects.ts', 'src/engine/generatedSceneData.ts'];
         }
       } catch {
         projectFiles = ['src/main.ts', 'src/core/GameObjects.ts', 'src/engine/generatedSceneData.ts'];
