@@ -151,6 +151,21 @@ export class GameObject {
 /**
  * Objeto -> Prop3D (caixas, esferas, cilindros e luzes)
  */
+
+let componentNodeSequence = 0;
+
+/** Converte a árvore real de Object3D em nós selecionáveis na árvore do editor. */
+function registerObjectComponents(parent: GameObject, object: THREE.Object3D): void {
+  for (const child of object.children) {
+    const id = `component_${++componentNodeSequence}`;
+    const isMesh = child instanceof THREE.Mesh;
+    const component = new GameObject(id, child.name || (isMesh ? 'Malha' : 'Módulo'), isMesh ? 'Part3D' : 'Folder', child);
+    component.collider.enabled = false;
+    parent.addChild(component);
+    registerObjectComponents(component, child);
+  }
+}
+
 export class PropObject extends GameObject {
   constructor(
     id: string,
@@ -161,6 +176,7 @@ export class PropObject extends GameObject {
     hasCollider = true,
   ) {
     super(id, name, nodeType, root);
+    registerObjectComponents(this, root);
     this.removable = true;
     this.collider = {
       enabled: hasCollider,
@@ -253,6 +269,7 @@ export class Character extends GameObject {
   ) {
     super(id, name, nodeType, root);
     this.aiMode = aiMode;
+    registerObjectComponents(this, root);
     this.collider = {
       enabled: true,
       radius: 0.42,
