@@ -1,4 +1,4 @@
-const CACHE = 'otv-ia-shell-v1';
+const CACHE = 'otv-ia-shell-v2';
 const BASE = self.registration.scope;
 const SHELL = [
   BASE,
@@ -19,22 +19,36 @@ self.addEventListener('activate', event => {
 });
 
 self.addEventListener('fetch', event => {
-  const requestUrl = new URL(event.request.url);
+  const request = event.request;
+  const requestUrl = new URL(request.url);
   if (
-    event.request.method !== 'GET' ||
+    request.method !== 'GET' ||
     requestUrl.origin !== self.location.origin ||
     requestUrl.pathname.includes('/engine-api/')
   ) return;
 
   event.respondWith(
-    fetch(event.request).then(response => {
+    fetch(request).then(response => {
       if (response.ok && response.type === 'basic') {
         const copy = response.clone();
-        void caches.open(CACHE).then(cache => cache.put(event.request, copy));
+        void caches.open(CACHE).then(cache => cache.put(request, copy));
       }
       return response;
-    }).catch(() => caches.match(event.request).then(cached =>
-      cached || caches.match(BASE)
-    ))
+    }).catch(async () => {
+      const cached = await caches.match(request);
+      if (cached) return cached;
+
+      // Only document navigations may fall back to the cached app shell.
+      if (request.mode === 'navigate') {
+        const shell = await caches.match(BASE);
+        if (shell) return shell;
+      }
+
+      return new Response('Recurso indisponível offline.', {
+        status: 503,
+        statusText: 'Service Unavailable',
+        headers: { 'Content-Type': 'text/plain; charset=utf-8' }
+      });
+    })
   );
 });
