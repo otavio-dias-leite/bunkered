@@ -32,8 +32,22 @@ import { createBlock, executeNodeBlocks } from './engine/blockProgramming';
 import { createProjectManagerUI, type EngineProject } from './engine/projectManager';
 import { EditorViewportController } from './engine/viewportControls';
 import { GENERATED_SCENE_NODES } from './engine/generatedSceneData';
-import { addSmoothCartoonOutline, loadArtTexture } from './render/textureAtlas';
+import {
+  addSmoothCartoonOutline,
+  loadArtTexture,
+  setGlobalCartoonOutlinesEnabled,
+  setGlobalTextureAnisotropy,
+} from './render/textureAtlas';
 import { onLanguageChange, t } from './engine/i18n';
+import {
+  getActiveQualityPreset,
+  getGraphicsSettings,
+  onGraphicsSettingsChange,
+  updateGraphicsSettings,
+  type GraphicsSettings,
+  type QualityPreset,
+  type WorldQualityLevel,
+} from './engine/graphicsSettings';
 
 // --- DOM HUD ---
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
@@ -41,8 +55,17 @@ const hud = document.getElementById('hud') as HTMLDivElement;
 const btnJacket = document.getElementById('btn-jacket') as HTMLButtonElement;
 const btnHat = document.getElementById('btn-hat') as HTMLButtonElement;
 const btnCamera = document.getElementById('btn-camera') as HTMLButtonElement;
+const btnOptions = document.getElementById('btn-options') as HTMLButtonElement;
 const btnMenu = document.getElementById('btn-menu') as HTMLButtonElement;
+const fpsBadge = document.getElementById('fps-badge') as HTMLDivElement;
 const onlineBadge = document.getElementById('online-badge') as HTMLDivElement;
+const optionsModal = document.getElementById('options-modal') as HTMLDivElement;
+const btnOptionsClose = document.getElementById('btn-options-close') as HTMLButtonElement;
+const selWorldQuality = document.getElementById('sel-world-quality') as HTMLSelectElement;
+const chkRealisticLighting = document.getElementById('chk-realistic-lighting') as HTMLInputElement;
+const optTitle = document.getElementById('opt-title') as HTMLSpanElement;
+const optQualityLbl = document.getElementById('opt-quality-lbl') as HTMLSpanElement;
+const optLightingLbl = document.getElementById('opt-lighting-lbl') as HTMLSpanElement;
 const crosshair = document.getElementById('crosshair') as HTMLDivElement;
 const hpFill = document.getElementById('hp-fill') as HTMLDivElement;
 const hpText = document.getElementById('hp-text') as HTMLSpanElement;
@@ -59,6 +82,67 @@ scene.add(cameraController.camera);
 const world = createWorld(scene);
 const projectileSystem = new ProjectileSystem(scene);
 const viewportControls = new EditorViewportController(scene);
+
+let activePreset = getActiveQualityPreset();
+let activeRenderDistSq = activePreset.renderDistance * activePreset.renderDistance;
+
+function syncHudOptionsLabels(settings: GraphicsSettings): void {
+  optTitle.textContent = t('options').toUpperCase();
+  optQualityLbl.textContent = `${t('graphicsQuality')}:`;
+  optLightingLbl.textContent = `${t('realisticLighting')}:`;
+  const qMap: Record<WorldQualityLevel, string> = {
+    ultra_low: 'qualUltraLow',
+    low: 'qualLow',
+    medium: 'qualMedium',
+    high: 'qualHigh',
+    ultra_high: 'qualUltraHigh',
+  };
+  Array.from(selWorldQuality.options).forEach((o) => {
+    o.textContent = t(qMap[o.value as WorldQualityLevel]);
+  });
+  selWorldQuality.value = settings.quality;
+  chkRealisticLighting.checked = settings.realisticLighting;
+}
+
+function applyGraphicsPipeline(settings: GraphicsSettings, preset: QualityPreset): void {
+  activePreset = preset;
+  activeRenderDistSq = preset.renderDistance * preset.renderDistance;
+  gameRenderer.applySettings(settings, preset);
+  world.applySettings(settings, preset);
+  cameraController.setRenderDistance(preset.renderDistance);
+  viewportControls.camera.far = Math.max(28, preset.renderDistance + 12);
+  viewportControls.camera.updateProjectionMatrix();
+  setGlobalCartoonOutlinesEnabled(preset.outlinesEnabled);
+  setGlobalTextureAnisotropy(preset.maxAnisotropy);
+  syncHudOptionsLabels(settings);
+}
+
+applyGraphicsPipeline(getGraphicsSettings(), activePreset);
+onGraphicsSettingsChange(applyGraphicsPipeline);
+
+selWorldQuality.addEventListener('change', () => {
+  updateGraphicsSettings({ quality: selWorldQuality.value as WorldQualityLevel });
+});
+chkRealisticLighting.addEventListener('change', () => {
+  updateGraphicsSettings({ realisticLighting: chkRealisticLighting.checked });
+});
+
+function toggleOptionsModal(force?: boolean): void {
+  const isOpen = !optionsModal.classList.contains('hidden');
+  const next = force ?? !isOpen;
+  optionsModal.classList.toggle('hidden', !next);
+  if (next) {
+    isFiring = false;
+    setAimingState(false);
+    syncHudOptionsLabels(getGraphicsSettings());
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
+  } else if (isPlaying) {
+    canvas.requestPointerLock?.();
+  }
+}
+
+btnOptions.addEventListener('click', () => toggleOptionsModal());
+btnOptionsClose.addEventListener('click', () => toggleOptionsModal(false));
 
 // --- Hierarquia OOP (Objeto -> Personagem -> Pessoa / Bot) ---
 const worldObj = new GameObject('world', 'World', 'World', scene);
@@ -308,6 +392,7 @@ function enterPlayMode(fromEditor: boolean): void {
   launchedFromEditor = fromEditor;
   appMode = 'play';
   isPlaying = true;
+  optionsModal.classList.add('hidden');
   viewportControls.setVisible(false);
   projectManager.hide();
   engineEditor.hide();
@@ -323,10 +408,15 @@ function exitPlayMode(): void {
   isPlaying = false;
   isFiring = false;
   setAimingState(false);
+  optionsModal.classList.add('hidden');
   hud.classList.add('hidden');
   engineEditor.setPlayState(false);
   for (const n of engineNodes) {
     if (n instanceof Person) n.rig.setBodyVisible(true);
+    if (n.root.userData.cullHidden) {
+      n.root.visible = true;
+      n.root.userData.cullHidden = false;
+    }
   }
   if (document.pointerLockElement === canvas) {
     document.exitPointerLock();
@@ -499,6 +589,7 @@ const engineEditor = createEngineEditorUI(engineNodes, {
 document.body.appendChild(engineEditor.root);
 
 onLanguageChange(() => {
+  syncHudOptionsLabels(getGraphicsSettings());
   if (appMode === 'play') {
     btnMenu.textContent = launchedFromEditor ? 'ENGINE [ESC]' : t('hudMenu');
   }
@@ -568,6 +659,45 @@ function lerpAngle(current: number, target: number, alpha: number): number {
   return current + diff * alpha;
 }
 
+const _aimRay = new THREE.Raycaster();
+const _screenCenter = new THREE.Vector2(0, 0);
+const _tmpHitNormal = new THREE.Vector3();
+const _tmpTargetPt = new THREE.Vector3();
+const _tmpHitWorldPos = new THREE.Vector3();
+let _sharedVoxelGeo: THREE.BoxGeometry | null = null;
+const _voxelMatCache = new Map<'grass' | 'dirt' | 'stone', THREE.MeshStandardMaterial>();
+
+function getSharedVoxelGeo(): THREE.BoxGeometry {
+  if (!_sharedVoxelGeo) {
+    _sharedVoxelGeo = new THREE.BoxGeometry(BLOCK_HEIGHT, BLOCK_HEIGHT, BLOCK_HEIGHT);
+  }
+  return _sharedVoxelGeo;
+}
+
+function getVoxelMaterial(kind: 'grass' | 'dirt' | 'stone'): THREE.MeshStandardMaterial {
+  let mat = _voxelMatCache.get(kind);
+  if (!mat) {
+    const texUrl =
+      kind === 'grass'
+        ? '/textures/block_grass.png'
+        : kind === 'dirt'
+          ? '/textures/block_dirt.jpg'
+          : '/textures/block_stone.jpg';
+    mat = new THREE.MeshStandardMaterial({
+      map: loadArtTexture(texUrl, { repeatX: 1, repeatY: 1 }),
+      roughness: kind === 'grass' ? 0.85 : kind === 'stone' ? 0.9 : 0.92,
+      metalness: 0.0,
+    });
+    _voxelMatCache.set(kind, mat);
+  }
+  return mat;
+}
+
+function isSolidMeshHit(hit: THREE.Intersection): boolean {
+  const mat = (hit.object as THREE.Mesh).material;
+  return !(mat instanceof THREE.ShaderMaterial && mat.side === THREE.BackSide);
+}
+
 function removeDeadObject(node: GameObject): void {
   const idx = engineNodes.indexOf(node);
   if (idx !== -1) engineNodes.splice(idx, 1);
@@ -576,7 +706,18 @@ function removeDeadObject(node: GameObject): void {
   hitTargetMap.delete(node.id);
   targetCenterCache.delete(node.id);
   if (carriedObject?.obj === node) carriedObject = null;
+  engineEditor.refreshTree();
 }
+
+// Pools reutilizáveis para zero alocações de colliders e vetores no loop
+const _collidersScratch: ColliderBody[] = [];
+const _colliderBodyPool: ColliderBody[] = [];
+const _aimSpotVec = new THREE.Vector3();
+const _vsOriginVec = new THREE.Vector3();
+const _vsDirVec = new THREE.Vector3();
+let _fpsAccum = 0;
+let _fpsFrames = 0;
+let _frameTick = 0;
 
 function buildHitTargets(): HitTarget[] {
   const targets: HitTarget[] = [];
@@ -885,8 +1026,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.code === 'KeyR' && isPlaying && !e.repeat) {
-    const aimRay = new THREE.Raycaster();
-    aimRay.setFromCamera(new THREE.Vector2(0, 0), cameraController.camera);
+    _aimRay.setFromCamera(_screenCenter, cameraController.camera);
 
     if (carriedObject) {
       // Coloca exatamente onde a mira bate (rente na lateral/topo de outro bloco ou dentro de buraco/chão)
@@ -895,30 +1035,29 @@ window.addEventListener('keydown', (e) => {
         if (node === active || node === carriedObject.obj || !node.collider.enabled || !node.root.visible) continue;
         if (node instanceof PropObject) solidRoots.push(node.root);
       }
-      const hits = aimRay.intersectObjects(solidRoots, true).filter((h) => {
-        const mat = (h.object as THREE.Mesh).material;
-        return !(mat instanceof THREE.ShaderMaterial && mat.side === THREE.BackSide);
-      });
+      const hits = _aimRay.intersectObjects(solidRoots, true).filter(isSolidMeshHit);
       const hit = hits[0];
       if (!hit || Math.hypot(hit.point.x - active.root.position.x, hit.point.z - active.root.position.z) > 5.5) {
         return; // Só coloca se houver superfície válida na mira ao alcance
       }
 
-      const normal = hit.face
-        ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld)
-        : new THREE.Vector3(0, 1, 0);
-      const targetPt = hit.point.clone().addScaledVector(normal, BLOCK_HEIGHT * 0.5);
+      if (hit.face) {
+        _tmpHitNormal.copy(hit.face.normal).transformDirection(hit.object.matrixWorld);
+      } else {
+        _tmpHitNormal.set(0, 1, 0);
+      }
+      _tmpTargetPt.copy(hit.point).addScaledVector(_tmpHitNormal, BLOCK_HEIGHT * 0.5);
       const isVoxel = carriedObject.obj.id.startsWith('ground_blk_');
-      const px = isVoxel ? Math.round(targetPt.x / BLOCK_HEIGHT) * BLOCK_HEIGHT : targetPt.x;
-      const pz = isVoxel ? Math.round(targetPt.z / BLOCK_HEIGHT) * BLOCK_HEIGHT : targetPt.z;
+      const px = isVoxel ? Math.round(_tmpTargetPt.x / BLOCK_HEIGHT) * BLOCK_HEIGHT : _tmpTargetPt.x;
+      const pz = isVoxel ? Math.round(_tmpTargetPt.z / BLOCK_HEIGHT) * BLOCK_HEIGHT : _tmpTargetPt.z;
       const isTerrainHit = world.terrainInsts.includes(hit.object as THREE.InstancedMesh);
-      const isSideFace = Math.abs(normal.y) < 0.5 && !isTerrainHit;
-      const hitBaseY = hit.object.getWorldPosition(new THREE.Vector3()).y;
+      const isSideFace = Math.abs(_tmpHitNormal.y) < 0.5 && !isTerrainHit;
+      const hitBaseY = hit.object.getWorldPosition(_tmpHitWorldPos).y;
       const py = isVoxel
         ? isSideFace
-          ? Math.max(BLOCK_HEIGHT * 0.5, hitBaseY)
-          : Math.floor(targetPt.y / BLOCK_HEIGHT) * BLOCK_HEIGHT + BLOCK_HEIGHT * 0.5
-        : Math.max(carriedObject.baseY, targetPt.y);
+          ? Math.max(-9 * BLOCK_HEIGHT + BLOCK_HEIGHT * 0.5, hitBaseY)
+          : Math.floor(_tmpTargetPt.y / BLOCK_HEIGHT) * BLOCK_HEIGHT + BLOCK_HEIGHT * 0.5
+        : Math.max(carriedObject.baseY, _tmpTargetPt.y);
 
       carriedObject.obj.root.position.set(px, py, pz);
       carriedObject.obj.collider.enabled = true;
@@ -934,27 +1073,36 @@ window.addEventListener('keydown', (e) => {
       if (node === active || !node.collider.enabled || !node.root.visible) continue;
       pickRoots.push(node.root);
     }
-    const hits = aimRay.intersectObjects(pickRoots, true);
+    const hits = _aimRay.intersectObjects(pickRoots, true).filter(isSolidMeshHit);
     const hit = hits[0];
     if (!hit || Math.hypot(hit.point.x - active.root.position.x, hit.point.z - active.root.position.z) > 5.0) {
       return;
     }
 
     if (world.terrainInsts.includes(hit.object as THREE.InstancedMesh)) {
-      if (world.removeGroundBlockAt(hit.point.x, hit.point.z)) {
+      if (hit.face) {
+        _tmpHitNormal.copy(hit.face.normal).transformDirection(hit.object.matrixWorld);
+      } else {
+        _tmpHitNormal.set(0, 1, 0);
+      }
+      const brokenKind = world.removeGroundBlockAt(
+        hit.point.x - _tmpHitNormal.x * 0.04,
+        hit.point.z - _tmpHitNormal.z * 0.04,
+      );
+      if (brokenKind) {
         const idx = customNodeSeq++;
         const blockMesh = new THREE.Mesh(
-          new THREE.BoxGeometry(BLOCK_HEIGHT, BLOCK_HEIGHT, BLOCK_HEIGHT),
-          new THREE.MeshStandardMaterial({
-            map: loadArtTexture('/textures/grass_ground.png', { repeatX: 1, repeatY: 1 }),
-            roughness: 0.9,
-            metalness: 0.0,
-          }),
+          getSharedVoxelGeo(),
+          getVoxelMaterial(brokenKind),
         );
         blockMesh.castShadow = true;
         blockMesh.receiveShadow = true;
         addSmoothCartoonOutline(blockMesh, 0.018);
-        blockMesh.position.set(hit.point.x, BLOCK_HEIGHT * 0.5, hit.point.z);
+        blockMesh.position.set(
+          Math.round((hit.point.x - _tmpHitNormal.x * 0.04) / BLOCK_HEIGHT) * BLOCK_HEIGHT,
+          BLOCK_HEIGHT * 0.5,
+          Math.round((hit.point.z - _tmpHitNormal.z * 0.04) / BLOCK_HEIGHT) * BLOCK_HEIGHT,
+        );
         scene.add(blockMesh);
         const blockObj = new PropObject(`ground_blk_${idx}`, `BlocoChao_${idx}`, 'Prop3D', blockMesh, 1, true);
         worldObj.addChild(blockObj);
@@ -990,7 +1138,15 @@ window.addEventListener('keydown', (e) => {
     toggleHat();
     return;
   }
+  if (e.code === 'KeyO' && isPlaying && !e.repeat) {
+    toggleOptionsModal();
+    return;
+  }
   if (e.code === 'Escape' && isPlaying) {
+    if (!optionsModal.classList.contains('hidden')) {
+      toggleOptionsModal(false);
+      return;
+    }
     exitPlayMode();
     return;
   }
@@ -1146,32 +1302,55 @@ function updatePersonEntity(
       }
     }
 
-    // Colisão dinâmica alinhada 100% ao modelo 3D real + blocos sólidos do terreno ao redor
-    const colliders: ColliderBody[] = world.getNearbyTerrainColliders(
+    // Colisão dinâmica alinhada 100% ao modelo 3D real + blocos sólidos do terreno ao redor (pool zero-alocação)
+    const terrainCols = world.getNearbyTerrainColliders(
       person.root.position.x,
       person.root.position.z,
+      person.root.position.y,
     );
+    _collidersScratch.length = 0;
+    for (let i = 0; i < terrainCols.length; i++) _collidersScratch.push(terrainCols[i]);
+
+    let poolIdx = 0;
+    const pushCollider = (
+      position: THREE.Vector3,
+      radius: number,
+      blocks: number,
+      mesh: THREE.Object3D,
+      climbable?: boolean,
+      isStatic?: boolean,
+    ) => {
+      let item = _colliderBodyPool[poolIdx];
+      if (!item) {
+        item = { position, radius, blocks, mesh, climbable, isStatic };
+        _colliderBodyPool[poolIdx] = item;
+      } else {
+        item.position = position;
+        item.radius = radius;
+        item.blocks = blocks;
+        item.mesh = mesh;
+        item.climbable = climbable;
+        item.isStatic = isStatic;
+      }
+      poolIdx++;
+      _collidersScratch.push(item);
+    };
+
     for (const node of engineNodes) {
       if (!node.collider.enabled || node === person || !node.root.visible) continue;
       if (carriedObject?.obj === node) continue;
       if (node instanceof SpiderBot && !node.robot.hasCollision) continue;
-      colliders.push({
-        position: node.root.position,
-        radius: node.collider.radius,
-        blocks: node.collider.blocks,
-        mesh: node.root,
-        climbable: node.collider.climbable,
-        isStatic: node.collider.isStatic,
-      });
+      pushCollider(
+        node.root.position,
+        node.collider.radius,
+        node.collider.blocks,
+        node.root,
+        node.collider.climbable,
+        node.collider.isStatic,
+      );
     }
     for (const peer of remotePeers.values()) {
-      colliders.push({
-        position: peer.character.root.position,
-        radius: 0.42,
-        blocks: 3,
-        mesh: peer.character.root,
-        isStatic: true,
-      });
+      pushCollider(peer.character.root.position, 0.42, 3, peer.character.root, undefined, true);
     }
 
     person.rig.getMuzzleWorldPosition(tmpMuzzle);
@@ -1180,13 +1359,13 @@ function updatePersonEntity(
       0.22,
       person.vy,
       isMoving,
-      colliders,
+      _collidersScratch,
       person.hasEquippedWeapon() ? tmpMuzzle : undefined,
       0.14,
     );
 
     const terrainY = world.getGroundHeightAt(person.root.position.x, person.root.position.z);
-    const groundFloorY = supportY > 0 ? Math.max(terrainY, supportY) : terrainY;
+    const groundFloorY = Math.max(terrainY, supportY);
 
     if (attachedCollider) {
       person.root.position.x = attachedCollider.position.x + attachOffsetX;
@@ -1236,7 +1415,10 @@ function updatePersonEntity(
       person.rig.setLookTwist(0);
     }
 
-    if (cameraController.mode === 'first_person' || effectiveAiming || person.aimAlignTimer > 0) {
+    if (cameraController.mode === 'first_person') {
+      // Rotação instantânea na 1ª pessoa: impede o braço e tronco de atrasarem ao girar a câmera
+      person.root.rotation.y = cameraController.yaw + Math.PI;
+    } else if (effectiveAiming || person.aimAlignTimer > 0) {
       person.root.rotation.y = lerpAngle(
         person.root.rotation.y,
         cameraController.yaw + Math.PI,
@@ -1282,12 +1464,12 @@ function updatePersonEntity(
           }
 
           if (person.fireCooldown <= 0 && (hasWpn ? sDist < 16 : sDist <= 2.1)) {
-            const aimSpot = new THREE.Vector3(
+            _aimSpotVec.set(
               targetBot.root.position.x,
               targetBot.root.position.y + 0.55,
               targetBot.root.position.z,
             );
-            performPersonAttack(person, targets, aimSpot);
+            performPersonAttack(person, targets, _aimSpotVec);
           }
         } else {
           person.rig.setAiming(false);
@@ -1341,17 +1523,39 @@ function updatePersonEntity(
     person.rig.setAiming(false);
   }
 
-  person.rig.updateAnimation(elapsed + (person.id === 'police' ? 1.1 : 0), moveSpeedRatio, person.isGrounded, dt);
+  // LOD por distância + atualiza animação apenas em personagens visíveis no raio
+  const lodDistSq = activePreset.lodAnimDistanceSq;
+  const px = activePlayer.root.position.x;
+  const pz = activePlayer.root.position.z;
+  const dx = person.root.position.x - px;
+  const dz = person.root.position.z - pz;
+  const dSq = dx * dx + dz * dz;
+  const runAnim = person === activePlayer || dSq <= lodDistSq || ((_frameTick & 1) === 0);
+  if (runAnim) {
+    const animDt = person === activePlayer || dSq <= lodDistSq ? dt : dt * 2;
+    person.rig.updateAnimation(elapsed + (person.id === 'police' ? 1.1 : 0), moveSpeedRatio, person.isGrounded, animDt);
+  }
   return { isMoving, isSprinting };
 }
 
 function gameLoop(now: number): void {
   requestAnimationFrame(gameLoop);
 
-  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  const rawDt = (now - lastTime) / 1000;
+  const dt = Math.min(0.05, Math.max(0.0001, rawDt));
   lastTime = now;
   elapsed += dt;
+  _frameTick++;
   staminaRegenDelay = Math.max(0, staminaRegenDelay - dt);
+
+  _fpsAccum += rawDt;
+  _fpsFrames++;
+  if (_fpsAccum >= 0.4) {
+    const fps = Math.round(_fpsFrames / _fpsAccum);
+    fpsBadge.textContent = `${fps} ${t('fpsLabel')}`;
+    _fpsAccum = 0;
+    _fpsFrames = 0;
+  }
 
   const activePlayer = getControlledPerson();
   if (!isPlaying && appMode !== 'editor') {
@@ -1410,8 +1614,11 @@ function gameLoop(now: number): void {
             node.rig.triggerPunch();
             return;
           }
-          const origin = source.position.clone().add(new THREE.Vector3(0, 1.0, 0));
-          const dir = target.position.clone().add(new THREE.Vector3(0, 0.75, 0)).sub(origin).normalize();
+          const origin = _vsOriginVec.copy(source.position);
+          origin.y += 1.0;
+          const dir = _vsDirVec.copy(target.position);
+          dir.y += 0.75;
+          dir.sub(origin).normalize();
           projectileSystem.spawnShot(origin, dir, 1, 0.02, 28, '#f59e0b', damage, hitTargetMap.get(node.id));
         },
         setAI: (ai) => {
@@ -1425,18 +1632,35 @@ function gameLoop(now: number): void {
     }
   }
 
-  // Física / Rigidbody própria de cada objeto (Props, Sub-objetos) durante o Play
+  // Física / Rigidbody própria de cada objeto (Props, Sub-objetos) + Culling por distância durante o Play
   if (isPlaying) {
+    const apx = activePlayer.root.position.x;
+    const apz = activePlayer.root.position.z;
     for (const node of engineNodes) {
-      if (node instanceof PropObject && node.physics.enabled && carriedObject?.obj !== node && node.root.visible) {
-        if (node.root.position.y > 0.55 || node.physics.vy > 0) {
-          node.physics.isGrounded = false;
-          node.physics.vy -= node.physics.gravity * dt;
-          node.root.position.y += node.physics.vy * dt;
-          if (node.root.position.y <= 0.55) {
-            node.root.position.y = 0.55;
-            node.physics.vy = 0;
-            node.physics.isGrounded = true;
+      if (node instanceof PropObject && carriedObject?.obj !== node) {
+        const pdx = node.root.position.x - apx;
+        const pdz = node.root.position.z - apz;
+        const withinDist = pdx * pdx + pdz * pdz <= activeRenderDistSq;
+        if (node.root.visible && !withinDist) {
+          node.root.visible = false;
+          node.root.userData.cullHidden = true;
+        } else if (!node.root.visible && node.root.userData.cullHidden && withinDist) {
+          node.root.visible = true;
+          node.root.userData.cullHidden = false;
+        }
+        if (node.physics.enabled && node.root.visible) {
+          const floorY =
+            world.getGroundHeightAt(node.root.position.x, node.root.position.z) +
+            (node.id.startsWith('ground_blk_') ? BLOCK_HEIGHT * 0.5 : 0.55);
+          if (node.root.position.y > floorY || node.physics.vy > 0) {
+            node.physics.isGrounded = false;
+            node.physics.vy -= node.physics.gravity * dt;
+            node.root.position.y += node.physics.vy * dt;
+            if (node.root.position.y <= floorY) {
+              node.root.position.y = floorY;
+              node.physics.vy = 0;
+              node.physics.isGrounded = true;
+            }
           }
         }
       }

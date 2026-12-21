@@ -118,8 +118,15 @@ export class GameObject {
   setOutline(enabled: boolean): void {
     this.outlineEnabled = enabled;
     this.root.traverse((child) => {
-      if (child instanceof THREE.Mesh && child.material instanceof THREE.MeshBasicMaterial && child.material.side === THREE.BackSide) {
-        child.visible = enabled;
+      if (child instanceof THREE.Mesh) {
+        const isOutline =
+          Boolean(child.userData?.isCartoonOutline) ||
+          ((child.material instanceof THREE.MeshBasicMaterial || child.material instanceof THREE.ShaderMaterial) &&
+            child.material.side === THREE.BackSide);
+        if (isOutline) {
+          child.userData.nodeOutlineEnabled = enabled;
+          child.visible = enabled;
+        }
       }
     });
   }

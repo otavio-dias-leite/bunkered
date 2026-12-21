@@ -19,27 +19,55 @@ export interface BoxFaceUVs {
 }
 
 const loader = new THREE.TextureLoader();
+const textureCache = new Map<string, THREE.Texture>();
 
 export function loadArtTexture(
   url: string,
   options?: { repeatX?: number; repeatY?: number; maxAnisotropy?: number },
 ): THREE.Texture {
+  const rx = options?.repeatX;
+  const ry = options?.repeatY;
+  const cacheKey = `${url}|${rx ?? ''}|${ry ?? ''}|${options?.maxAnisotropy ?? 12}`;
+  const cached = textureCache.get(cacheKey);
+  if (cached) return cached;
+
   const tex = loader.load(url);
   tex.magFilter = THREE.LinearFilter;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.generateMipmaps = true;
-  tex.anisotropy = options?.maxAnisotropy ?? 16;
+  tex.anisotropy = options?.maxAnisotropy ?? 12;
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.magFilter = THREE.LinearFilter;
 
-  if (options?.repeatX || options?.repeatY) {
+  if (rx || ry) {
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(options.repeatX ?? 1, options.repeatY ?? 1);
+    tex.repeat.set(rx ?? 1, ry ?? 1);
   }
+  textureCache.set(cacheKey, tex);
   return tex;
+}
+
+export function setGlobalTextureAnisotropy(maxAnisotropy: number): void {
+  const clamped = Math.max(1, maxAnisotropy);
+  for (const tex of textureCache.values()) {
+    if (tex.anisotropy !== clamped) {
+      tex.anisotropy = clamped;
+      tex.needsUpdate = true;
+    }
+  }
+}
+
+let globalCartoonOutlinesEnabled = true;
+const outlineMaterialCache = new Map<string, THREE.ShaderMaterial>();
+const registeredOutlines = new Set<THREE.Mesh>();
+
+export function setGlobalCartoonOutlinesEnabled(enabled: boolean): void {
+  globalCartoonOutlinesEnabled = enabled;
+  for (const mesh of registeredOutlines) {
+    if (mesh.userData.nodeOutlineEnabled !== false) {
+      mesh.visible = enabled;
+    }
+  }
 }
 
 function clamp01(v: number): number {
@@ -124,38 +152,47 @@ export function addSmoothCartoonOutline(
   thickness = 0.022,
   color = '#171b24',
 ): THREE.Mesh {
-  const outlineMat = new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    uniforms: {
-      uThickness: { value: thickness },
-      uColor: { value: new THREE.Color(color) },
-      uPlanetOrigin: planetCurvatureUniforms.uPlanetOrigin,
-      uCurvature: planetCurvatureUniforms.uCurvature,
-    },
-    vertexShader: `
-      uniform float uThickness;
-      uniform vec3 uPlanetOrigin;
-      uniform float uCurvature;
-      void main() {
-        vec3 extruded = position + normalize(normal) * uThickness;
-        vec4 worldPosCurv = modelMatrix * vec4(extruded, 1.0);
-        float cdx = worldPosCurv.x - uPlanetOrigin.x;
-        float cdz = worldPosCurv.z - uPlanetOrigin.z;
-        worldPosCurv.y -= uCurvature * (cdx * cdx + cdz * cdz);
-        gl_Position = projectionMatrix * viewMatrix * worldPosCurv;
-      }
-    `,
-    fragmentShader: `
-      uniform vec3 uColor;
-      void main() {
-        gl_FragColor = vec4(uColor, 1.0);
-      }
-    `,
-  });
+  const matKey = `${thickness}|${color}`;
+  let outlineMat = outlineMaterialCache.get(matKey);
+  if (!outlineMat) {
+    outlineMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      uniforms: {
+        uThickness: { value: thickness },
+        uColor: { value: new THREE.Color(color) },
+        uPlanetOrigin: planetCurvatureUniforms.uPlanetOrigin,
+        uCurvature: planetCurvatureUniforms.uCurvature,
+      },
+      vertexShader: `
+        uniform float uThickness;
+        uniform vec3 uPlanetOrigin;
+        uniform float uCurvature;
+        void main() {
+          vec3 extruded = position + normalize(normal) * uThickness;
+          vec4 worldPosCurv = modelMatrix * vec4(extruded, 1.0);
+          float cdx = worldPosCurv.x - uPlanetOrigin.x;
+          float cdz = worldPosCurv.z - uPlanetOrigin.z;
+          worldPosCurv.y -= uCurvature * (cdx * cdx + cdz * cdz);
+          gl_Position = projectionMatrix * viewMatrix * worldPosCurv;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uColor;
+        void main() {
+          gl_FragColor = vec4(uColor, 1.0);
+        }
+      `,
+    });
+    outlineMaterialCache.set(matKey, outlineMat);
+  }
 
   const outline = new THREE.Mesh(mesh.geometry, outlineMat);
+  outline.userData.isCartoonOutline = true;
+  outline.userData.nodeOutlineEnabled = true;
+  outline.visible = globalCartoonOutlinesEnabled;
   outline.castShadow = false;
   outline.receiveShadow = false;
+  registeredOutlines.add(outline);
   mesh.add(outline);
   return outline;
 }

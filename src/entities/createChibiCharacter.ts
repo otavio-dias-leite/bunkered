@@ -269,6 +269,7 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
   upperBody.add(torso);
 
   const jacketParts: THREE.Object3D[] = [];
+  const fpHiddenBackParts: THREE.Object3D[] = [];
 
   if (isNpc) {
     // Colete/Jaqueta tática 3D em tecido uniforme (5,7) sobre a camisa azul base
@@ -331,6 +332,7 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
     addSmoothCartoonOutline(jacketSideRight, 0.014);
 
     jacketParts.push(jacketLeft, jacketRight, jacketBack, jacketSideLeft, jacketSideRight);
+    fpHiddenBackParts.push(jacketBack);
 
     // Cinto 3D + fivela prateada 3D
     const belt3D = new THREE.Mesh(
@@ -392,6 +394,7 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
       leftPouch,
       rightPouch,
     );
+    fpHiddenBackParts.push(backpack, packPocket);
   }
 
   // === BRAÇOS EM PARTES (Manga 3D + Antebraço/Luva 3D) ===
@@ -580,12 +583,18 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
   let isFirstPersonView = false;
   const setBodyVisible = (visible: boolean): void => {
     isFirstPersonView = !visible;
-    // Em 1ª pessoa oculta apenas a cabeça (camada 1), mantendo corpo, braços e arma reais visíveis
+    // Em 1ª pessoa oculta cabeça e mochila traseira (camada 1), mantendo braços, pernas e arma reais visíveis
     headGroup.visible = visible;
     headGroup.traverse((c) => {
       if (visible) c.layers.enable(0);
       else c.layers.set(1);
     });
+    for (const part of fpHiddenBackParts) {
+      part.traverse((c) => {
+        if (visible) c.layers.enable(0);
+        else c.layers.set(1);
+      });
+    }
   };
 
   const setJacketEquipped = (equipped: boolean): void => {
@@ -667,20 +676,32 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
       recoilOffset * ((fireVariant % 2 === 0 ? 1 : -1) * (0.12 + (fireVariant % 5) * 0.03));
     const fireKickX = recoilOffset * (0.08 + (fireVariant % 3) * 0.04);
 
-    // Inclinação do torso dentro de limite humano acompanhando a mira + leve inclinação ao correr
-    const runLean = speedRatio > 1.2 ? 0.12 : speedRatio > 0.05 ? 0.04 : 0;
-    const clampedTorsoPitch = THREE.MathUtils.clamp(-aimPitch * 0.8, -0.58, 0.68);
+    // Inclinação do torso suave na 1ª pessoa (evita que o torso cruze a câmera ao olhar p/ cima)
+    const runLean = isFirstPersonView ? 0 : speedRatio > 1.2 ? 0.12 : speedRatio > 0.05 ? 0.04 : 0;
+    const clampedTorsoPitch = isFirstPersonView
+      ? THREE.MathUtils.clamp(-aimPitch * 0.22, -0.18, 0.34)
+      : THREE.MathUtils.clamp(-aimPitch * 0.8, -0.58, 0.68);
+    const armK = isFirstPersonView ? 0.88 : smoothK;
     upperBody.rotation.x = THREE.MathUtils.lerp(
       upperBody.rotation.x,
       (hasWeapon ? clampedTorsoPitch + runLean * (1 - aimBlend) : runLean) - fireKickX,
-      smoothK,
+      isFirstPersonView ? 0.78 : smoothK,
     );
 
     const remainingPitch = aimPitch + clampedTorsoPitch;
-    const fpArmX = THREE.MathUtils.clamp(-1.36 - remainingPitch * 0.22, -1.68, -1.02);
+    // Em 1ª pessoa, acompanha 1:1 a inclinação para cima sem travar, e eleva levemente o ombro p/ a arma aparecer em qualquer ângulo
+    const fpArmX = remainingPitch >= 0
+      ? THREE.MathUtils.clamp(-1.38 - remainingPitch * 1.0, -3.12, -1.30)
+      : THREE.MathUtils.clamp(-1.36 - remainingPitch * 0.32, -1.45, -1.00);
+    if (isFirstPersonView && hasWeapon) {
+      const upRatio = THREE.MathUtils.clamp(aimPitch / 1.36, 0, 1);
+      rightArm.position.set(-0.32, 0.45 + upRatio * 0.34, 0.06 + upRatio * 0.24);
+    } else {
+      rightArm.position.set(-0.34, 0.45, 0);
+    }
     const baseArmX = THREE.MathUtils.lerp(
       isFirstPersonView ? fpArmX : -1.25 - remainingPitch * 0.5,
-      isFirstPersonView ? fpArmX - 0.08 : -1.57 - remainingPitch * 0.35,
+      isFirstPersonView ? fpArmX - 0.05 : -1.57 - remainingPitch * 0.35,
       aimBlend,
     );
     headGroup.rotation.x = THREE.MathUtils.lerp(
@@ -757,7 +778,7 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
       );
       leftArm.rotation.y = THREE.MathUtils.lerp(leftArm.rotation.y, isAiming ? -0.42 : 0, smoothK);
       if (hasWeapon) {
-        rightArm.rotation.x = THREE.MathUtils.lerp(rightArm.rotation.x, baseArmX - recoilOffset, smoothK);
+        rightArm.rotation.x = THREE.MathUtils.lerp(rightArm.rotation.x, baseArmX - recoilOffset, armK);
       } else {
         rightArm.rotation.x = THREE.MathUtils.lerp(rightArm.rotation.x, jArmL, smoothK);
       }
@@ -784,7 +805,7 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
         rightArm.rotation.x = THREE.MathUtils.lerp(
           rightArm.rotation.x,
           baseArmX + breath * (1 - aimBlend * 0.7) - recoilOffset,
-          smoothK,
+          armK,
         );
       }
       return;
@@ -828,7 +849,7 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
       rightArm.rotation.x = THREE.MathUtils.lerp(
         rightArm.rotation.x,
         baseArmX + swing * 0.12 * (1 - aimBlend * 0.6) - recoilOffset,
-        smoothK,
+        armK,
       );
     }
   };

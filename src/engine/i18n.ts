@@ -37,6 +37,14 @@ const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
 
     options: 'Opções',
     language: 'Idioma',
+    graphicsQuality: 'Qualidade do Mundo',
+    qualUltraLow: 'Ultra Baixo',
+    qualLow: 'Baixo',
+    qualMedium: 'Médio',
+    qualHigh: 'Alto',
+    qualUltraHigh: 'Ultra Alto',
+    realisticLighting: 'Iluminação Realista',
+    fpsLabel: 'FPS',
 
     menuScene: 'Cena',
     menuProject: 'Projeto',
@@ -125,6 +133,14 @@ const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
 
     options: 'Options',
     language: 'Language',
+    graphicsQuality: 'World Quality',
+    qualUltraLow: 'Ultra Low',
+    qualLow: 'Low',
+    qualMedium: 'Medium',
+    qualHigh: 'High',
+    qualUltraHigh: 'Ultra High',
+    realisticLighting: 'Realistic Lighting',
+    fpsLabel: 'FPS',
 
     menuScene: 'Scene',
     menuProject: 'Project',
@@ -213,6 +229,14 @@ const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
 
     options: '选项',
     language: '语言',
+    graphicsQuality: '世界画质',
+    qualUltraLow: '极低',
+    qualLow: '低',
+    qualMedium: '中',
+    qualHigh: '高',
+    qualUltraHigh: '极高',
+    realisticLighting: '写实光照',
+    fpsLabel: 'FPS',
 
     menuScene: '场景',
     menuProject: '项目',

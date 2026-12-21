@@ -12,9 +12,22 @@ export class CameraController {
 
   private smoothPos = new THREE.Vector3(0.68, 1.8, 7.1);
   private smoothLook = new THREE.Vector3(0.68, 1.35, -14);
+  private readonly _eyePos = new THREE.Vector3();
+  private readonly _lookDir = new THREE.Vector3();
+  private readonly _aimTarget = new THREE.Vector3();
+  private readonly _desiredPos = new THREE.Vector3();
+  private readonly _euler = new THREE.Euler(0, 0, 0, 'YXZ');
   private recoilZ = 0;
   private isAiming = false;
   private snapNextFrame = true;
+
+  setRenderDistance(farDistance: number): void {
+    const nextFar = Math.max(24, farDistance + 8);
+    if (Math.abs(this.camera.far - nextFar) > 0.5) {
+      this.camera.far = nextFar;
+      this.camera.updateProjectionMatrix();
+    }
+  }
 
   setAiming(aiming: boolean): void {
     this.isAiming = aiming;
@@ -70,7 +83,7 @@ export class CameraController {
     this.mode = next;
     this.snapNextFrame = true;
     if (this.mode === 'first_person') {
-      this.pitch = THREE.MathUtils.clamp(this.pitch, -1.2, 1.2);
+      this.pitch = THREE.MathUtils.clamp(this.pitch, -1.36, 1.36);
       this.camera.fov = 68;
       this.camera.layers.disable(1);
     } else {
@@ -85,8 +98,8 @@ export class CameraController {
 
   addLookDelta(dx: number, dy: number, sensitivity = 0.0026): void {
     this.yaw -= dx * sensitivity;
-    const minPitch = this.mode === 'first_person' ? -1.52 : -1.52;
-    const maxPitch = this.mode === 'first_person' ? 1.52 : 1.52;
+    const minPitch = this.mode === 'first_person' ? -1.36 : -1.52;
+    const maxPitch = this.mode === 'first_person' ? 1.36 : 1.52;
     this.pitch = THREE.MathUtils.clamp(this.pitch - dy * sensitivity, minPitch, maxPitch);
   }
 
@@ -128,29 +141,27 @@ export class CameraController {
     }
 
     if (this.mode === 'first_person') {
-      const bobY = isMoving ? Math.sin(time * 11) * 0.035 : Math.sin(time * 2.2) * 0.006;
+      const bobY = isMoving ? Math.sin(time * 11) * 0.025 : Math.sin(time * 2.2) * 0.004;
       const forwardX = -Math.sin(this.yaw);
       const forwardZ = -Math.cos(this.yaw);
-      const downRatio = THREE.MathUtils.clamp(-this.pitch / 1.2, 0, 1);
-      const upRatio = THREE.MathUtils.clamp(this.pitch / 1.2, 0, 1);
-      const forwardOffset = downRatio * 0.55 - upRatio * 0.30;
+      const downRatio = THREE.MathUtils.clamp(-this.pitch / 1.36, 0, 1);
+      const upRatio = THREE.MathUtils.clamp(this.pitch / 1.36, 0, 1);
+      // Mantém olho sempre à frente do tronco/mochila (+0.14..+0.50m) evitando cortes no corpo/mochila
+      const forwardOffset = 0.14 + downRatio * 0.36 - upRatio * 0.02;
 
-      const eyePos = new THREE.Vector3(
+      this._eyePos.set(
         targetPosition.x + forwardX * forwardOffset,
-        targetPosition.y + 1.44 + bobY - upRatio * 0.06,
+        targetPosition.y + 1.44 + bobY - upRatio * 0.02,
         targetPosition.z + forwardZ * forwardOffset,
       );
 
-      if (this.snapNextFrame) {
-        this.smoothPos.copy(eyePos);
-        this.snapNextFrame = false;
-      } else {
-        this.smoothPos.lerp(eyePos, 1 - Math.exp(-26 * dt));
-      }
-      this.camera.position.copy(this.smoothPos);
+      // Posição fixa sem atraso na 1ª pessoa para nunca cruzar o peito/braço durante corrida ou giro rápido
+      this.smoothPos.copy(this._eyePos);
+      this.snapNextFrame = false;
+      this.camera.position.copy(this._eyePos);
 
-      const euler = new THREE.Euler(this.pitch, this.yaw, 0, 'YXZ');
-      this.camera.quaternion.setFromEuler(euler);
+      this._euler.set(this.pitch, this.yaw, 0);
+      this.camera.quaternion.setFromEuler(this._euler);
       return;
     }
 
@@ -162,40 +173,38 @@ export class CameraController {
     const cosPitch = Math.cos(this.pitch);
     const sinPitch = Math.sin(this.pitch);
 
-    // Direção e origem canônica dos olhos (idêntica à 1ª pessoa: pitch > 0 olha p/ cima, pitch < 0 olha p/ baixo)
-    const lookDir = new THREE.Vector3(
+    this._lookDir.set(
       forwardX * cosPitch,
       sinPitch,
       forwardZ * cosPitch,
     ).normalize();
 
-    const eyePos = new THREE.Vector3(
+    this._eyePos.set(
       targetPosition.x,
       targetPosition.y + 1.44,
       targetPosition.z,
     );
 
-    // Ponto de convergência compartilhado entre 1ª e 3ª pessoa
-    const aimTarget = eyePos.clone().addScaledVector(lookDir, 28);
+    this._aimTarget.copy(this._eyePos).addScaledVector(this._lookDir, 28);
 
     const rawZoom = THREE.MathUtils.clamp((this.distance - 2.3) / (14.0 - 2.3), 0, 1);
     const centerBlend = rawZoom * rawZoom * (3 - 2 * rawZoom);
     const shoulderRight = THREE.MathUtils.lerp(0.68, 0.0, centerBlend);
     const extraHeight = THREE.MathUtils.lerp(0.12, 1.76, centerBlend);
 
-    const desiredPos = new THREE.Vector3(
-      eyePos.x - lookDir.x * this.distance + rightX * shoulderRight,
-      Math.max(0.45, eyePos.y - lookDir.y * this.distance + extraHeight),
-      eyePos.z - lookDir.z * this.distance + rightZ * shoulderRight,
+    this._desiredPos.set(
+      this._eyePos.x - this._lookDir.x * this.distance + rightX * shoulderRight,
+      Math.max(0.45, this._eyePos.y - this._lookDir.y * this.distance + extraHeight),
+      this._eyePos.z - this._lookDir.z * this.distance + rightZ * shoulderRight,
     );
 
     if (this.snapNextFrame) {
-      this.smoothPos.copy(desiredPos);
-      this.smoothLook.copy(aimTarget);
+      this.smoothPos.copy(this._desiredPos);
+      this.smoothLook.copy(this._aimTarget);
       this.snapNextFrame = false;
     } else {
-      this.smoothPos.lerp(desiredPos, blend);
-      this.smoothLook.lerp(aimTarget, 1 - Math.exp(-28 * dt));
+      this.smoothPos.lerp(this._desiredPos, blend);
+      this.smoothLook.lerp(this._aimTarget, 1 - Math.exp(-28 * dt));
     }
     this.camera.position.copy(this.smoothPos);
     this.camera.lookAt(this.smoothLook);

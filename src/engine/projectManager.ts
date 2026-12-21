@@ -1,4 +1,11 @@
 import { LANGUAGE_LABELS, onLanguageChange, setLanguage, getLanguage, t, type LanguageCode } from './i18n';
+import {
+  getGraphicsSettings,
+  onGraphicsSettingsChange,
+  QUALITY_ORDER,
+  updateGraphicsSettings,
+  type WorldQualityLevel,
+} from './graphicsSettings';
 
 export type ProjectTemplate = 'arena' | 'sandbox' | 'combat';
 
@@ -133,7 +140,52 @@ export function createProjectManagerUI(callbacks: ProjectManagerCallbacks): {
   topTabs.append(tabLocal, tabTemplates);
 
   const rightHeader = document.createElement('div');
-  rightHeader.style.cssText = 'display:flex;align-items:center;gap:8px;';
+  rightHeader.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;';
+
+  const qualLbl = document.createElement('span');
+  qualLbl.style.cssText = 'font-size:12px;color:#94a3b8;font-weight:600;';
+  const qualSelect = document.createElement('select');
+  qualSelect.style.cssText = `
+    background:#141820;color:#f1f5f9;border:1px solid #3b4456;border-radius:5px;
+    padding:5px 8px;font-size:12px;cursor:pointer;
+  `;
+  const qualKeys: Record<WorldQualityLevel, string> = {
+    ultra_low: 'qualUltraLow',
+    low: 'qualLow',
+    medium: 'qualMedium',
+    high: 'qualHigh',
+    ultra_high: 'qualUltraHigh',
+  };
+  for (const q of QUALITY_ORDER) {
+    const opt = document.createElement('option');
+    opt.value = q;
+    qualSelect.appendChild(opt);
+  }
+  qualSelect.onchange = () => updateGraphicsSettings({ quality: qualSelect.value as WorldQualityLevel });
+
+  const btnRealistic = document.createElement('button');
+  btnRealistic.type = 'button';
+  btnRealistic.style.cssText = `
+    background:#141820;color:#f1f5f9;border:1px solid #3b4456;border-radius:5px;
+    padding:5px 9px;font-size:12px;font-weight:600;cursor:pointer;
+  `;
+  btnRealistic.onclick = () => {
+    updateGraphicsSettings({ realisticLighting: !getGraphicsSettings().realisticLighting });
+  };
+
+  const syncGraphicsUI = () => {
+    const gs = getGraphicsSettings();
+    qualLbl.textContent = `${t('graphicsQuality')}:`;
+    Array.from(qualSelect.options).forEach((opt) => {
+      opt.textContent = t(qualKeys[opt.value as WorldQualityLevel]);
+    });
+    qualSelect.value = gs.quality;
+    btnRealistic.textContent = `${t('realisticLighting')}: ${gs.realisticLighting ? 'ON' : 'OFF'}`;
+    btnRealistic.style.borderColor = gs.realisticLighting ? '#42d9e8' : '#3b4456';
+    btnRealistic.style.color = gs.realisticLighting ? '#9df2fa' : '#94a3b8';
+  };
+  onGraphicsSettingsChange(syncGraphicsUI);
+
   const langLbl = document.createElement('span');
   langLbl.style.cssText = 'font-size:12px;color:#94a3b8;font-weight:600;';
   const langSelect = document.createElement('select');
@@ -149,7 +201,7 @@ export function createProjectManagerUI(callbacks: ProjectManagerCallbacks): {
   });
   langSelect.value = getLanguage();
   langSelect.onchange = () => setLanguage(langSelect.value as LanguageCode);
-  rightHeader.append(langLbl, langSelect);
+  rightHeader.append(qualLbl, qualSelect, btnRealistic, langLbl, langSelect);
 
   header.append(brand, topTabs, rightHeader);
 
@@ -462,11 +514,13 @@ export function createProjectManagerUI(callbacks: ProjectManagerCallbacks): {
     activeTab = 'local';
     renderTabButtons();
     renderList();
+    syncGraphicsUI();
   };
   tabTemplates.onclick = () => {
     activeTab = 'templates';
     renderTabButtons();
     renderList();
+    syncGraphicsUI();
   };
 
   function renderList(): void {
@@ -604,6 +658,7 @@ export function createProjectManagerUI(callbacks: ProjectManagerCallbacks): {
 
     renderTabButtons();
     renderList();
+    syncGraphicsUI();
   }
 
   root.append(header, body, modalOverlay);

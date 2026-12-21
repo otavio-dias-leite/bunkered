@@ -18,6 +18,8 @@ export interface CollisionResult {
   climbToY: number | null;
 }
 
+const _tmpBox = new THREE.Box3();
+
 /**
  * Resolve colisão cilindro-cilindro entre o jogador e obstáculos/entidades.
  * Permite escalar objetos de até 3 blocos ao pular na direção deles.
@@ -31,9 +33,8 @@ export function resolvePlayerCollisions(
   weaponTipPos?: THREE.Vector3,
   weaponRadius = 0.18,
 ): CollisionResult {
-  let supportY = 0;
+  let supportY = -Infinity;
   let climbToY: number | null = null;
-  const tmpBox = new THREE.Box3();
 
   for (const obs of obstacles) {
     let obsTopY = obs.blocks * BLOCK_HEIGHT;
@@ -49,13 +50,13 @@ export function resolvePlayerCollisions(
       obsMaxZ = obs.boxBounds.maxZ;
       obsTopY = obs.boxBounds.topY;
     } else if (obs.mesh) {
-      tmpBox.setFromObject(obs.mesh);
-      if (!tmpBox.isEmpty()) {
-        obsMinX = tmpBox.min.x;
-        obsMaxX = tmpBox.max.x;
-        obsMinZ = tmpBox.min.z;
-        obsMaxZ = tmpBox.max.z;
-        obsTopY = tmpBox.max.y;
+      _tmpBox.setFromObject(obs.mesh);
+      if (!_tmpBox.isEmpty()) {
+        obsMinX = _tmpBox.min.x;
+        obsMaxX = _tmpBox.max.x;
+        obsMinZ = _tmpBox.min.z;
+        obsMaxZ = _tmpBox.max.z;
+        obsTopY = _tmpBox.max.y;
       }
     }
 
@@ -66,11 +67,11 @@ export function resolvePlayerCollisions(
     const dz = playerPos.z - cz;
     const dist = Math.hypot(dx, dz);
 
-    // Escalada: ao pular em direção a um objeto escalável de até 3 blocos
+    // Escalada: ao pular em direção a um objeto escalável de até 3 blocos (funciona dentro e fora de buracos)
     if (
       obs.climbable !== false &&
       isMoving &&
-      playerPos.y > 0.08 &&
+      (playerVy > 0.15 || playerPos.y > 0.08) &&
       obs.blocks <= MAX_CLIMB_BLOCKS &&
       dist < playerRadius + 0.15 &&
       playerPos.y < obsTopY

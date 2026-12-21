@@ -36,11 +36,36 @@
             </div>
           </div>
           <div class="hud-actions">
+            <div id="fps-badge" class="online-badge">60 FPS</div>
             <div id="online-badge" class="online-badge">MODO LOCAL</div>
             <button id="btn-jacket" class="hud-btn" type="button">JAQUETA: ON [J]</button>
             <button id="btn-hat" class="hud-btn" type="button">CHAPÉU: OFF [H]</button>
             <button id="btn-camera" class="hud-btn" type="button">CÂMERA: 3ª PESSOA [V]</button>
+            <button id="btn-options" class="hud-btn" type="button">OPÇÕES [O]</button>
             <button id="btn-menu" class="hud-btn" type="button">MENU [ESC]</button>
+          </div>
+        </div>
+
+        <div id="options-modal" class="options-modal hidden">
+          <div class="options-card">
+            <div class="options-head">
+              <span id="opt-title">OPÇÕES GRÁFICAS</span>
+              <button id="btn-options-close" class="hud-btn" type="button">FECHAR [O]</button>
+            </div>
+            <label class="opt-row">
+              <span id="opt-quality-lbl">Qualidade do Mundo:</span>
+              <select id="sel-world-quality" class="opt-select">
+                <option value="ultra_low">Ultra Baixo (Máx. FPS)</option>
+                <option value="low">Baixo</option>
+                <option value="medium">Médio</option>
+                <option value="high">Alto</option>
+                <option value="ultra_high">Ultra Alto</option>
+              </select>
+            </label>
+            <label class="opt-row">
+              <span id="opt-lighting-lbl">Iluminação Realista:</span>
+              <input id="chk-realistic-lighting" type="checkbox" class="opt-check" />
+            </label>
           </div>
         </div>
 

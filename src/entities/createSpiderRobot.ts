@@ -253,6 +253,10 @@ export function createSpiderRobot(): SpiderRobot {
   const explosionParticles: ExplosionParticle[] = [];
   const particleGeo = new THREE.BoxGeometry(0.14, 0.14, 0.14);
   const particleColors = ['#ff5522', '#ffaa22', '#ffdd44', '#444b57', '#ff2200'];
+  const _eyeWorld = new THREE.Vector3();
+  const _targetWorld = new THREE.Vector3();
+  const _laserDir = new THREE.Vector3();
+  const _deathOrigin = new THREE.Vector3(0, 0.08, 0);
   let exploded = false;
 
   const spawnExplosion = (origin: THREE.Vector3): void => {
@@ -378,7 +382,7 @@ export function createSpiderRobot(): SpiderRobot {
         exploded = true;
         bodyGroup.visible = false;
         robot.hasCollision = false;
-        spawnExplosion(new THREE.Vector3(0, 0.08, 0));
+        spawnExplosion(_deathOrigin);
       }
 
       if (respawnTimer <= 0) {
@@ -399,8 +403,8 @@ export function createSpiderRobot(): SpiderRobot {
       return;
     }
 
-    // Orientar barra de vida para a câmera/jogador
-    hpBarGroup.lookAt(playerPos.x, hpBarGroup.getWorldPosition(new THREE.Vector3()).y, playerPos.z);
+    // Orientar barra de vida para a câmera/jogador sem alocar Vector3 por frame
+    hpBarGroup.lookAt(playerPos.x, root.position.y + 1.45, playerPos.z);
 
     const dx = playerPos.x - root.position.x;
     const dz = playerPos.z - root.position.z;
@@ -447,17 +451,16 @@ export function createSpiderRobot(): SpiderRobot {
     if (laserActiveTimer > 0) {
       laserActiveTimer -= dt;
       laserDamageTick -= dt;
-      const eyeWorld = new THREE.Vector3();
-      eyePod.getWorldPosition(eyeWorld);
-      const targetWorld = new THREE.Vector3(playerPos.x, playerPos.y + 0.85, playerPos.z);
+      eyePod.getWorldPosition(_eyeWorld);
+      _targetWorld.set(playerPos.x, playerPos.y + 0.85, playerPos.z);
       eyeGlowMat.emissiveIntensity = 3.2;
 
       if (laserDamageTick <= 0 && dist < 14.5) {
         laserDamageTick = 0.22;
         onDealDamage(3);
         if (onShootLaser) {
-          const dir = targetWorld.clone().sub(eyeWorld).normalize();
-          onShootLaser(eyeWorld, dir);
+          _laserDir.copy(_targetWorld).sub(_eyeWorld).normalize();
+          onShootLaser(_eyeWorld, _laserDir);
         }
       }
     }

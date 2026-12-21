@@ -15,6 +15,13 @@ import type { FaceExpression } from '../entities/createChibiCharacter';
 import { importModelFile } from './modelImporter';
 import type { EngineProject } from './projectManager';
 import type { GizmoTool } from './viewportControls';
+import {
+  getGraphicsSettings,
+  onGraphicsSettingsChange,
+  QUALITY_ORDER,
+  updateGraphicsSettings,
+  type WorldQualityLevel,
+} from './graphicsSettings';
 
 export type SpawnableNodeTemplate = 'box' | 'sphere' | 'cylinder' | 'light' | 'npc' | 'spider';
 
@@ -40,6 +47,7 @@ export function createEngineEditorUI(
   show: (project: EngineProject) => void;
   hide: () => void;
   refreshInspector: () => void;
+  refreshTree: () => void;
   selectNodeById: (id: string) => void;
   setActiveWorkspace: (ws: '3d' | 'blocks' | 'source') => void;
   logOutput: (msg: string) => void;
@@ -104,6 +112,39 @@ export function createEngineEditorUI(
   const btnStop = makeBtn('#7f1d1d', '#b91c1c');
   const btnReset = makeBtn('#2e3646', '#465269');
   const btnApplySource = makeBtn('#1d4ed8', '#3b82f6');
+  const qualSelect = document.createElement('select');
+  qualSelect.style.cssText = 'background:#13171e;color:#f1f5f9;border:1px solid #3c4659;border-radius:4px;padding:4px 6px;font-size:11px;cursor:pointer;';
+  const qualKeys: Record<WorldQualityLevel, string> = {
+    ultra_low: 'qualUltraLow',
+    low: 'qualLow',
+    medium: 'qualMedium',
+    high: 'qualHigh',
+    ultra_high: 'qualUltraHigh',
+  };
+  for (const q of QUALITY_ORDER) {
+    const opt = document.createElement('option');
+    opt.value = q;
+    qualSelect.appendChild(opt);
+  }
+  qualSelect.onchange = () => updateGraphicsSettings({ quality: qualSelect.value as WorldQualityLevel });
+
+  const btnRealistic = makeBtn('#13171e', '#3c4659');
+  btnRealistic.style.fontSize = '11px';
+  btnRealistic.style.padding = '4px 7px';
+  btnRealistic.onclick = () => updateGraphicsSettings({ realisticLighting: !getGraphicsSettings().realisticLighting });
+
+  const syncEditorGraphicsUI = () => {
+    const gs = getGraphicsSettings();
+    Array.from(qualSelect.options).forEach((opt) => {
+      opt.textContent = t(qualKeys[opt.value as WorldQualityLevel]);
+    });
+    qualSelect.value = gs.quality;
+    btnRealistic.textContent = `${t('realisticLighting')}: ${gs.realisticLighting ? 'ON' : 'OFF'}`;
+    btnRealistic.style.borderColor = gs.realisticLighting ? '#42d9e8' : '#3c4659';
+    btnRealistic.style.color = gs.realisticLighting ? '#9df2fa' : '#94a3b8';
+  };
+  onGraphicsSettingsChange(syncEditorGraphicsUI);
+
   const langSelect = document.createElement('select');
   langSelect.style.cssText = 'background:#13171e;color:#f1f5f9;border:1px solid #3c4659;border-radius:4px;padding:4px 6px;font-size:11px;';
   (['pt-BR', 'en', 'zh-CN'] as LanguageCode[]).forEach((code) => {
@@ -115,7 +156,7 @@ export function createEngineEditorUI(
   langSelect.value = getLanguage();
   langSelect.onchange = () => setLanguage(langSelect.value as LanguageCode);
 
-  topRight.append(btnRun, btnPause, btnStop, btnReset, btnApplySource, langSelect);
+  topRight.append(btnRun, btnPause, btnStop, btnReset, btnApplySource, qualSelect, btnRealistic, langSelect);
   topBar.append(topLeft, wsBar, topRight);
 
   // ==================== CENTER 3D SUB-TOOLBAR ====================
@@ -1149,6 +1190,7 @@ export function createEngineEditorUI(
     renderPalette();
     refreshInspector();
     renderBlocks();
+    syncEditorGraphicsUI();
   }
 
   onLanguageChange(applyTranslations);
@@ -1173,6 +1215,7 @@ export function createEngineEditorUI(
       root.style.display = 'none';
     },
     refreshInspector,
+    refreshTree: renderTree,
     selectNodeById,
     setActiveWorkspace,
     logOutput,
