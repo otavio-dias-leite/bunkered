@@ -34,7 +34,6 @@ export function createProjectManagerUI(callbacks: ProjectManagerCallbacks): {
   hide: () => void;
   getSelectedProject: () => EngineProject | null;
 } {
-  let rootWorkspacePath = 'otv-ia-game-engine (Local Workspace)';
   let projects: EngineProject[] = loadStoredProjects();
   let selectedId: string = projects[0]?.id ?? '';
   let activeTab: 'local' | 'templates' = 'local';
@@ -70,11 +69,6 @@ export function createProjectManagerUI(callbacks: ProjectManagerCallbacks): {
     .then((r) => (r.ok ? r.json() : null))
     .then((data: { rootPath?: string; projects?: EngineProject[] } | null) => {
       if (!data) return;
-      if (data.rootPath) {
-        rootWorkspacePath = data.rootPath;
-        const builtin = projects.find((p) => p.isBuiltin);
-        if (builtin) builtin.path = data.rootPath;
-      }
       if (Array.isArray(data.projects)) {
         for (const sp of data.projects) {
           if (!projects.some((p) => p.id === sp.id)) {
