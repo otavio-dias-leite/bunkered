@@ -56,6 +56,7 @@ const hud = document.getElementById('hud') as HTMLDivElement;
 const btnJacket = document.getElementById('btn-jacket') as HTMLButtonElement;
 const btnHat = document.getElementById('btn-hat') as HTMLButtonElement;
 const btnCamera = document.getElementById('btn-camera') as HTMLButtonElement;
+const btnSwitchCharacter = document.getElementById('btn-switch-character') as HTMLButtonElement;
 const btnOptions = document.getElementById('btn-options') as HTMLButtonElement;
 const btnMenu = document.getElementById('btn-menu') as HTMLButtonElement;
 const fpsBadge = document.getElementById('fps-badge') as HTMLDivElement;
@@ -217,6 +218,46 @@ function getControlledPerson(): Person {
     (n): n is Person => n instanceof Person && n.aiMode === 'player',
   );
   return found ?? playerNode;
+}
+
+function getSwitchablePersons(active: Person): Person[] {
+  return engineNodes.filter(
+    (node): node is Person => node instanceof Person && node !== active && node.root.visible &&
+      (node === playerNode || node.aiMode === 'companion' || node.aiMode === 'civilian'),
+  );
+}
+
+function syncCharacterHud(person: Person): void {
+  btnJacket.textContent = person.hasJacket ? 'JAQUETA: ON [J]' : 'JAQUETA: OFF [J]';
+  btnHat.textContent = person.hasHat ? 'CHAPÉU: ON [H]' : 'CHAPÉU: OFF [H]';
+  for (const btn of weaponButtons) btn.classList.toggle('active', btn.dataset.weapon === person.weapon);
+  if (person.weapon !== 'none') cameraController.setWeapon(person.weapon);
+  const hpNow = Math.round(person.hp), stNow = Math.round(person.stamina);
+  _hudHp = hpNow; _hudStamina = stNow;
+  hpFill.style.width = `${hpNow}%`; hpText.textContent = String(hpNow);
+  staminaFill.style.width = `${stNow}%`; staminaText.textContent = String(stNow);
+}
+
+function switchControlledPerson(): void {
+  if (!isPlaying) return;
+  const current = getControlledPerson();
+  const next = getSwitchablePersons(current)[0];
+  if (!next) return;
+  current.aiMode = 'companion';
+  current.rig.setAiming(false);
+  current.rig.setBodyVisible(true);
+  if (!current.hasEquippedWeapon()) current.setWeapon('emp_carbine');
+  next.aiMode = 'player';
+  next.rig.setAiming(false);
+  next.rig.setBodyVisible(cameraController.mode === 'third_person');
+  next.targetYaw = next.root.rotation.y;
+  cameraController.yaw = next.root.rotation.y - Math.PI;
+  cameraController.setAiming(false);
+  isAiming = false; isFiring = false;
+  crosshair.classList.remove('aiming');
+  syncCharacterHud(next);
+  btnSwitchCharacter.textContent = `TROCAR: ${next.name.toUpperCase()} [TAB]`;
+  if (document.pointerLockElement !== canvas) canvas.requestPointerLock?.();
 }
 
 // --- Estado global de execução / simulação ---
@@ -954,6 +995,7 @@ function performPersonAttack(
 
 // --- Botões HUD ---
 btnCamera.addEventListener('click', toggleCameraMode);
+btnSwitchCharacter.addEventListener('click', switchControlledPerson);
 btnJacket.addEventListener('click', toggleJacket);
 btnHat.addEventListener('click', toggleHat);
 btnMenu.addEventListener('click', exitPlayMode);
@@ -1025,6 +1067,9 @@ window.addEventListener('keydown', (e) => {
 
   const active = getControlledPerson();
 
+  if (e.code === 'Tab' && isPlaying) {
+    e.preventDefault(); switchControlledPerson(); return;
+  }
   if (e.code === 'Digit1' && isPlaying) {
     selectWeapon('pistol');
     return;
@@ -1575,6 +1620,47 @@ function updatePersonEntity(
           person.state = 'idle';
         }
       }
+    } else if (person.aiMode === 'companion') {
+      // IA amigável: acompanha o personagem ativo e dá cobertura contra o SpiderBot.
+      const dx = activePlayer.root.position.x - person.root.position.x;
+      const dz = activePlayer.root.position.z - person.root.position.z;
+      const followDist = Math.hypot(dx, dz);
+      const targetBot = engineNodes.find((node): node is SpiderBot => node instanceof SpiderBot && node.isAlive && node.root.visible);
+      if (targetBot) {
+        const bx = targetBot.root.position.x - person.root.position.x;
+        const bz = targetBot.root.position.z - person.root.position.z;
+        const botDist = Math.hypot(bx, bz);
+        if (botDist < 15) {
+          person.root.rotation.y = lerpAngle(person.root.rotation.y, Math.atan2(bx, bz), 1 - Math.exp(-9 * dt));
+          person.rig.setAiming(person.hasEquippedWeapon());
+          if (botDist > 7.5) {
+            const step = Math.min(3.6 * dt, Math.max(0, botDist - 6.5));
+            person.root.position.x += bx / Math.max(botDist, 0.001) * step;
+            person.root.position.z += bz / Math.max(botDist, 0.001) * step;
+            moveSpeedRatio = 0.9; person.state = 'moving';
+          } else person.state = 'attacking';
+          if (person.fireCooldown <= 0 && botDist < 14 && person.hasEquippedWeapon()) {
+            _aimSpotVec.set(targetBot.root.position.x, targetBot.root.position.y + 0.55, targetBot.root.position.z);
+            performPersonAttack(person, targets, _aimSpotVec);
+          }
+        } else {
+          person.rig.setAiming(false);
+          if (followDist > 3.2) {
+            person.root.rotation.y = lerpAngle(person.root.rotation.y, Math.atan2(dx, dz), 1 - Math.exp(-6 * dt));
+            person.root.position.x += dx / Math.max(followDist, 0.001) * 3.0 * dt;
+            person.root.position.z += dz / Math.max(followDist, 0.001) * 3.0 * dt;
+            moveSpeedRatio = 0.8; person.state = 'moving';
+          } else person.state = 'idle';
+        }
+      } else {
+        person.rig.setAiming(false);
+        if (followDist > 2.8) {
+          person.root.rotation.y = lerpAngle(person.root.rotation.y, Math.atan2(dx, dz), 1 - Math.exp(-6 * dt));
+          person.root.position.x += dx / Math.max(followDist, 0.001) * 3.0 * dt;
+          person.root.position.z += dz / Math.max(followDist, 0.001) * 3.0 * dt;
+          moveSpeedRatio = 0.8; person.state = 'moving';
+        } else person.state = 'idle';
+      }
     } else if (person.aiMode === 'civilian') {
       person.rig.setAiming(false);
       const dx = activePlayer.root.position.x - person.root.position.x;
@@ -1638,6 +1724,11 @@ function gameLoop(now: number): void {
   }
 
   const activePlayer = getControlledPerson();
+  if (isPlaying) {
+    const canSwitch = getSwitchablePersons(activePlayer).length > 0;
+    btnSwitchCharacter.disabled = !canSwitch;
+    btnSwitchCharacter.textContent = canSwitch ? 'TROCAR PERSONAGEM [TAB]' : 'SEM PARCEIRO';
+  }
   if (!isPlaying && appMode !== 'editor') {
     cameraController.yaw = Math.sin(elapsed * 0.25) * 0.45;
   }
