@@ -605,8 +605,8 @@ export function createEngineEditorUI(
       row.style.cssText = `
         display:flex;align-items:center;justify-content:space-between;gap:4px;
         padding:4px 6px 4px ${6 + depth * 12}px;border-radius:4px;cursor:pointer;
-        background:${active ? '#2d6da3' : 'transparent'};
-        color:${active ? '#ffffff' : '#cbd5e1'};font-size:12px;
+        background:${active ? '#3c668e' : 'transparent'};
+        color:${active ? '#ffffff' : '#cbd5e1'};font-size:12px;outline:${active ? '2px solid #f4b860' : 'none'};box-shadow:${active ? '0 2px 0 #111722, 0 4px 9px rgba(0,0,0,.28)' : 'none'};
       `;
 
       if (node.children.length > 0) {
@@ -670,9 +670,9 @@ export function createEngineEditorUI(
 
     const section = (title: string) => {
       const box = document.createElement('div');
-      box.style.cssText = 'background:#161a23;border:1px solid #2b3343;border-radius:5px;padding:8px;display:flex;flex-direction:column;gap:7px;';
+      box.style.cssText = 'background:linear-gradient(180deg,#242b37,#191f29);border:2px solid #0b0e14;border-radius:9px;padding:9px;box-shadow:0 3px 0 #0b0e14,0 7px 14px rgba(0,0,0,.25);display:flex;flex-direction:column;gap:7px;';
       const hdr = document.createElement('div');
-      hdr.style.cssText = 'font-size:11px;font-weight:700;color:#60a5fa;border-bottom:1px solid #273041;padding-bottom:4px;';
+      hdr.style.cssText = 'font-size:12px;font-weight:800;color:#f4b860;border-bottom:2px solid #3b4658;padding-bottom:6px;letter-spacing:.04em;';
       hdr.textContent = title;
       box.appendChild(hdr);
       inspectorBody.appendChild(box);
