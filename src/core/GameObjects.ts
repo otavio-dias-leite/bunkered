@@ -16,6 +16,7 @@ export type ObjectState =
 export type AIMode =
   | 'none'
   | 'player'
+  | 'companion'
   | 'police'
   | 'civilian'
   | 'spider_bot'
