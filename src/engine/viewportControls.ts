@@ -109,14 +109,28 @@ export class EditorViewportController {
       const hits = this.raycaster.intersectObjects(roots, true);
       if (hits.length > 0) {
         const hitObj = hits[0].object;
-        const matched = pickables.find((p) => {
+        // Escolhe o nó mais profundo da hierarquia atingido pelo raio.
+        // Assim, clicar numa peça seleciona a peça, não o objeto-pai inteiro.
+        let matched: (typeof pickables)[number] | undefined;
+        let matchedDepth = -1;
+        for (const candidate of pickables) {
+          if (candidate.object.type === 'Scene' || !candidate.object.visible) continue;
           let cur: THREE.Object3D | null = hitObj;
+          let depth = 0;
+          let containsHit = false;
           while (cur) {
-            if (cur === p.object) return true;
+            if (cur === candidate.object) {
+              containsHit = true;
+              break;
+            }
+            depth++;
             cur = cur.parent;
           }
-          return false;
-        });
+          if (containsHit && depth > matchedDepth) {
+            matched = candidate;
+            matchedDepth = depth;
+          }
+        }
         if (matched) {
           onSelectId(matched.id);
           if (this.tool !== 'select') {
