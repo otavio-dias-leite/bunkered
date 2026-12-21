@@ -2,7 +2,7 @@ name: Deploy OTV-IA to GitHub Pages
 
 on:
   push:
-    branches: [main, feature/multiplatform-release]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
