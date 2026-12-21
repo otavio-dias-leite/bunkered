@@ -255,6 +255,8 @@ export class PartObject extends GameObject {
  */
 export class Character extends GameObject {
   aiMode: AIMode = 'none';
+  bodyPreset = 'Padrão';
+  skinPreset = 'Padrão';
   vy = 0;
   isGrounded = true;
   pickable = true;
