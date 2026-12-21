@@ -299,7 +299,7 @@ function switchControlledPerson(): void {
   isAiming = false; isFiring = false;
   crosshair.classList.remove('aiming');
   syncCharacterHud(next);
-  btnSwitchCharacter.textContent = `TROCAR: ${next.name.toUpperCase()} [TAB]`;
+  btnSwitchCharacter.textContent = `TROCAR: ${next.name.toUpperCase()}`;
   if (document.pointerLockElement !== canvas) canvas.requestPointerLock?.();
 }
 
@@ -487,7 +487,7 @@ function enterPlayMode(fromEditor: boolean): void {
   engineEditor.hide();
   engineEditor.setPlayState(true);
   hud.classList.remove('hidden');
-  btnMenu.textContent = fromEditor ? 'ENGINE [ESC]' : t('hudMenu');
+  btnMenu.textContent = fromEditor ? 'ENGINE' : t('hudMenu');
   const active = getControlledPerson();
   active.rig.setBodyVisible(cameraController.mode === 'third_person');
   canvas.requestPointerLock?.();
@@ -753,8 +753,8 @@ onLanguageChange(() => {
 function updateCameraButtonLabel(): void {
   btnCamera.textContent =
     cameraController.mode === 'first_person'
-      ? 'CÂMERA: 1ª PESSOA [V]'
-      : 'CÂMERA: 3ª PESSOA [V]';
+      ? 'CÂMERA: 1ª PESSOA'
+      : 'CÂMERA: 3ª PESSOA';
 }
 
 function syncInventoryEquipment(person: Person = getControlledPerson()): void {
@@ -1222,6 +1222,11 @@ window.addEventListener('keydown', (e) => {
       return;
     }
     viewportControls.onKeyDown(e.code);
+    return;
+  }
+
+  if (isPlaying && !inventoryModal.classList.contains('hidden')) {
+    if (e.code === 'Escape' || e.code === 'KeyE') setInventoryOpen(false);
     return;
   }
 
