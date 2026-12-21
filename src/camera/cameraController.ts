@@ -144,7 +144,6 @@ export class CameraController {
       const bobY = isMoving ? Math.sin(time * 11) * 0.025 : Math.sin(time * 2.2) * 0.004;
       const forwardX = -Math.sin(this.yaw);
       const forwardZ = -Math.cos(this.yaw);
-      const downRatio = THREE.MathUtils.clamp(-this.pitch / 1.36, 0, 1);
       const upRatio = THREE.MathUtils.clamp(this.pitch / 1.36, 0, 1);
       // Mantém a câmera recuada também quando olha reto: mesma folga frontal
       // usada ao olhar para baixo, evitando a sensação de câmera dentro do torso.
