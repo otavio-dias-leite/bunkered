@@ -5,8 +5,8 @@ Engine 3D de criação e execução de projetos, construído com Three.js, TypeS
 ## Plataformas
 
 - **Web:** navegador moderno; em hospedagem HTTPS, pode ser instalado como PWA.
-- **Windows:** instalador `.exe` com Electron.
-- **Android:** APK com Capacitor.
+- **Windows:** instalador x64 `.exe` com Electron.
+- **Android:** APK de teste com Capacitor.
 
 ## Desenvolvimento
 
@@ -24,6 +24,8 @@ npm run typecheck
 npm run build
 ```
 
+Os scripts chamam os binários do TypeScript e Vite por Node diretamente, evitando dependência das permissões de execução dos links em `node_modules/.bin` em runners Linux.
+
 ## Aplicativo Windows
 
 Em Windows:
@@ -33,7 +35,7 @@ npm install
 npm run desktop:dist
 ```
 
-O instalador NSIS será gerado em `release/`.
+O instalador NSIS será gerado em `release/`. A janela Electron usa isolamento de contexto, sandbox, sem Node integration e bloqueia navegação externa dentro da janela.
 
 ## Aplicativo Android
 
@@ -54,18 +56,22 @@ No Android Studio, use **Build > Build Bundle(s) / APK(s) > Build APK(s)**. O AP
 O workflow `.github/workflows/build-apps.yml` compila Windows e Android em runners separados.
 
 - Para teste, abra **GitHub > Actions > Build desktop and Android apps > Run workflow** e selecione a branch.
+- Cada execução armazena os dois artefatos por 14 dias.
 - Para publicar uma Release com os dois instaladores, crie e envie uma tag: `git tag v0.2.0 && git push origin v0.2.0`.
-- A área **BAIXAR APLICATIVOS** da aplicação aponta para a página de Releases. Os links passam a disponibilizar os arquivos depois que a pipeline terminar.
+- A central **BAIXAR APLICATIVOS** da aplicação aponta para a página de Releases. Os links passam a disponibilizar os arquivos depois que a pipeline de publicação terminar.
 
-## Limitações que ainda precisam de implementação
+O APK gerado automaticamente é de depuração, adequado para testes e instalação manual. Para Play Store, configure assinatura de release e gere um Android App Bundle (`.aab`). O instalador Windows não é assinado; o SmartScreen pode exibir um aviso até que exista certificado de assinatura.
 
-- O multiplayer atual usa um WebSocket do servidor de desenvolvimento Vite. Não é um servidor de produção nem fornece partidas públicas na versão distribuída. Para isso, é necessário um servidor dedicado com salas, autenticação, validação e sincronização.
-- A API `/engine-api` do editor também é fornecida pelo plugin de desenvolvimento Vite. A interface de projetos possui persistência local via navegador, mas operações do editor que leem e gravam arquivos do projeto precisam de uma camada nativa/backend antes de serem consideradas funcionais nos instaladores.
-- O APK gerado automaticamente é de depuração para testes. Para Play Store, configure assinatura de release e gere um Android App Bundle (`.aab`). Assine o instalador Windows antes de distribuição pública para reduzir alertas do SmartScreen.
+## Funcionamento e limitações conhecidas
 
-## Estrutura adicionada
+- Projetos e rascunhos de código são persistidos localmente no dispositivo. Em instalações empacotadas, a edição de arquivos usa rascunhos no armazenamento local; para editar arquivos físicos, abra uma pasta com suporte a File System Access API ou execute o servidor de desenvolvimento.
+- O painel de arquivos lista arquivos iniciais quando a API local não está disponível. A API `/engine-api` é fornecida pelo plugin do servidor Vite e não faz parte dos aplicativos distribuídos.
+- O multiplayer atual é um servidor WebSocket de desenvolvimento Vite para testes na mesma rede. Os aplicativos publicados entram em modo local e não tentam conectar a um servidor inexistente. Partidas públicas exigem backend dedicado, hospedado e protegido.
+- A instalação PWA requer HTTPS e suporte do navegador. O service worker usa escopo relativo, adequado a hospedagens em subdiretórios como GitHub Pages.
 
-- `electron/`: janela desktop segura, sem Node integration no renderer.
+## Estrutura multiplataforma
+
+- `electron/`: janela desktop segura.
 - `capacitor.config.ts`: configuração do app Android.
-- `public/manifest.webmanifest` e `public/sw.js`: metadados e suporte de instalação web.
-- `.github/workflows/build-apps.yml`: pipeline multiplataforma.
+- `public/manifest.webmanifest` e `public/sw.js`: metadados e cache PWA.
+- `.github/workflows/build-apps.yml`: compilação e publicação automatizadas.
