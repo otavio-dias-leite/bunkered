@@ -2,15 +2,20 @@ name: Build desktop and Android apps
 
 on:
   push:
-    branches: ['feature/multiplatform-release']
+    branches: [feature/multiplatform-release]
     tags: ['v*']
   workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: multiplatform-build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   windows:
+    name: Windows installer
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -18,16 +23,21 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm install
-      - run: npm run build
-      - run: npx electron-builder --win nsis --x64
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Typecheck and production build
+        run: npm run build
+      - name: Package Windows x64 installer
+        run: npx electron-builder --win nsis --x64 --publish never
       - uses: actions/upload-artifact@v4
         with:
           name: otv-ia-windows
           path: release/*.exe
           if-no-files-found: error
+          retention-days: 14
 
   android:
+    name: Android APK
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -39,36 +49,42 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - run: npm install
-      - run: npm run build
-      - run: npx cap add android
-      - run: npx cap sync android
-      - name: Build APK
-        run: |
-          cd android
-          chmod +x gradlew
-          ./gradlew assembleDebug
-      - name: Rename APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk OTV-IA-Android.apk
-      - uses: actions/upload-artifact@v4
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Typecheck and production build
+        run: npm run build
+      - name: Create Android project
+        run: npx cap add android
+      - name: Sync Capacitor
+        run: npx cap sync android
+      - name: Build debug APK
+        working-directory: android
+        run: ./gradlew --no-daemon assembleDebug
+      - name: Publish APK as workflow artifact
+        uses: actions/upload-artifact@v4
         with:
           name: otv-ia-android
-          path: OTV-IA-Android.apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 14
 
   release:
+    name: Publish tagged release
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [windows, android]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
-      - name: Publish release
+      - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" artifacts/otv-ia-windows/*.exe artifacts/otv-ia-android/*.apk \
+          gh release create "${GITHUB_REF_NAME}" \
+            artifacts/otv-ia-windows/*.exe \
+            artifacts/otv-ia-android/*.apk \
             --repo "${GITHUB_REPOSITORY}" \
             --title "OTV-IA ${GITHUB_REF_NAME}" \
-            --notes "Aplicativos oficiais para Windows e Android."
+            --notes "Windows x64 installer and Android debug APK. The Android APK is for testing; Play Store distribution requires a signed release build."
