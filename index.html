@@ -82,6 +82,38 @@
       </div>
     </div>
 
-    <script type="module" src="/src/main.ts"></script>
+    <div id="boot-fallback" role="alert" style="display:none;position:fixed;inset:0;z-index:9999;place-items:center;padding:24px;background:#0d1013;color:#e6edf2;font-family:system-ui,sans-serif;">
+      <section style="width:min(100%,760px);padding:28px;background:#171d24;border:1px solid #3a4b58;border-radius:12px;box-shadow:0 20px 70px #0009;">
+        <p style="color:#42d9e8;font-size:12px;font-weight:700;letter-spacing:.16em;">OTV-IA / ERRO DE INICIALIZAÇÃO</p>
+        <h1 style="margin:12px 0;font-size:24px;">A engine não conseguiu iniciar</h1>
+        <p style="color:#aab8c2;line-height:1.6;">O erro abaixo ajuda a identificar o problema. Atualize a página depois de copiar a mensagem.</p>
+        <pre id="boot-error-detail" style="max-height:42vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;margin:18px 0;padding:14px;background:#090d11;color:#ffb4ab;border-radius:8px;font:12px/1.5 ui-monospace,monospace;"></pre>
+        <button id="boot-reload" type="button" style="padding:10px 16px;border:0;border-radius:7px;background:#42d9e8;color:#0d1013;font-weight:800;cursor:pointer;">RECARREGAR</button>
+      </section>
+    </div>
+    <script>
+      (() => {
+        const overlay = document.getElementById('boot-fallback');
+        const detail = document.getElementById('boot-error-detail');
+        const showError = (reason) => {
+          let message = 'Erro sem detalhes. Abra o Console do navegador (F12).';
+          if (reason instanceof Error) message = reason.stack || reason.message;
+          else if (typeof reason === 'string') message = reason;
+          else if (reason != null) {
+            try { message = JSON.stringify(reason, null, 2); } catch { message = String(reason); }
+          }
+          detail.textContent = message;
+          overlay.style.display = 'grid';
+        };
+        window.otvShowBootError = showError;
+        window.addEventListener('error', (event) => {
+          if (event.target === window) showError(event.error || event.message);
+        });
+        window.addEventListener('unhandledrejection', (event) => showError(event.reason));
+        window.addEventListener('otv-ia-ready', () => { overlay.style.display = 'none'; });
+        document.getElementById('boot-reload').addEventListener('click', () => location.reload());
+      })();
+    </script>
+    <script type="module" src="./src/bootstrap.ts"></script>
   </body>
 </html>
