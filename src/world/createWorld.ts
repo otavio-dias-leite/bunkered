@@ -128,10 +128,11 @@ export function createWorld(scene: THREE.Scene): WorldHandles {
   scene.add(sun);
   scene.add(sun.target);
 
-  // Mundo em Chunks (8x8) com 4 camadas: Fundação (inquebrável), Pedra, Terra e Grama
+  // Mundo em Chunks (8x8) com 10 camadas: Fundação reta no fundo (0), Pedra (1..6), Terra (7..8) e Grama (9)
   const BLOCK = 0.54;
   const CHUNK_SIZE = 8;
   const CHUNK_RADIUS = 2; // 5x5 chunks = 40x40 blocos
+  const TOTAL_LAYERS = 10;
   const GRID_HALF = CHUNK_RADIUS * CHUNK_SIZE + CHUNK_SIZE / 2;
   const groundBlockGeo = new THREE.BoxGeometry(BLOCK, BLOCK, BLOCK);
 
@@ -142,9 +143,9 @@ export function createWorld(scene: THREE.Scene): WorldHandles {
     new THREE.MeshStandardMaterial({ map: loadArtTexture('/textures/block_grass.jpg', { repeatX: 1, repeatY: 1 }), roughness: 0.88 }),
   ];
 
-  const maxPerLayer = (GRID_HALF * 2 + 1) * (GRID_HALF * 2 + 1);
-  const layerInsts = layerMats.map((m) => {
-    const inst = new THREE.InstancedMesh(groundBlockGeo, m, maxPerLayer);
+  const perMatCapacity = [1, 6, 2, 1].map((mult) => (GRID_HALF * 2 + 1) * (GRID_HALF * 2 + 1) * mult);
+  const layerInsts = layerMats.map((m, i) => {
+    const inst = new THREE.InstancedMesh(groundBlockGeo, m, perMatCapacity[i]);
     inst.receiveShadow = true;
     inst.castShadow = true;
     scene.add(inst);
@@ -153,8 +154,11 @@ export function createWorld(scene: THREE.Scene): WorldHandles {
   const groundInst = layerInsts[3];
   const groundDummy = new THREE.Object3D();
   const groundRemoved = new Set<string>();
-  const blockMap = new Map<string, { layer: number; idx: number }>();
+  const blockMap = new Map<string, { matIdx: number; idx: number; gy: number }>();
   const layerCounts = [0, 0, 0, 0];
+
+  const matIndexForLayer = (layer: number): number =>
+    layer === 0 ? 0 : layer <= 6 ? 1 : layer <= 8 ? 2 : 3;
 
   const terrainHeight = (gx: number, gz: number): number => {
     if (Math.abs(gx) < 6 && Math.abs(gz) < 6) return 0; // Área de spawn plana
@@ -169,15 +173,17 @@ export function createWorld(scene: THREE.Scene): WorldHandles {
           const gx = cx * CHUNK_SIZE + lx - CHUNK_SIZE / 2;
           const gz = cz * CHUNK_SIZE + lz - CHUNK_SIZE / 2;
           const hOff = terrainHeight(gx, gz);
-          for (let layer = 0; layer < 4; layer++) {
-            const gy = layer - 3 + hOff; // topo padrão em y = 0 (layer 3)
-            const idx = layerCounts[layer]++;
+          for (let layer = 0; layer < TOTAL_LAYERS; layer++) {
+            const matIdx = matIndexForLayer(layer);
+            // Fundação (layer 0) sempre reta no fundo (gy = -9); camadas superiores seguem o relevo até y = 0
+            const gy = layer === 0 ? -(TOTAL_LAYERS - 1) : layer - (TOTAL_LAYERS - 1) + hOff;
+            const idx = layerCounts[matIdx]++;
             groundDummy.position.set(gx * BLOCK, (gy - 0.5) * BLOCK, gz * BLOCK);
             groundDummy.rotation.set(0, 0, 0);
             groundDummy.scale.set(1, 1, 1);
             groundDummy.updateMatrix();
-            layerInsts[layer].setMatrixAt(idx, groundDummy.matrix);
-            blockMap.set(`${gx},${layer},${gz}`, { layer, idx });
+            layerInsts[matIdx].setMatrixAt(idx, groundDummy.matrix);
+            blockMap.set(`${gx},${layer},${gz}`, { matIdx, idx, gy });
           }
         }
       }
@@ -224,8 +230,8 @@ export function createWorld(scene: THREE.Scene): WorldHandles {
     removeGroundBlockAt(worldX: number, worldZ: number): boolean {
       const gx = Math.round(worldX / BLOCK);
       const gz = Math.round(worldZ / BLOCK);
-      // Quebra da camada mais alta (3=Grama -> 2=Terra -> 1=Pedra); camada 0 (Fundação) é inquebrável!
-      for (let layer = 3; layer >= 1; layer--) {
+      // Quebra da camada mais alta (9=Grama -> 8..7=Terra -> 6..1=Pedra); camada 0 (Fundação) é inquebrável!
+      for (let layer = TOTAL_LAYERS - 1; layer >= 1; layer--) {
         const key = `${gx},${layer},${gz}`;
         if (groundRemoved.has(key)) continue;
         const entry = blockMap.get(key);
@@ -234,8 +240,8 @@ export function createWorld(scene: THREE.Scene): WorldHandles {
         groundDummy.position.set(gx * BLOCK, -999, gz * BLOCK);
         groundDummy.scale.set(0, 0, 0);
         groundDummy.updateMatrix();
-        layerInsts[entry.layer].setMatrixAt(entry.idx, groundDummy.matrix);
-        layerInsts[entry.layer].instanceMatrix.needsUpdate = true;
+        layerInsts[entry.matIdx].setMatrixAt(entry.idx, groundDummy.matrix);
+        layerInsts[entry.matIdx].instanceMatrix.needsUpdate = true;
         return true;
       }
       return false;
@@ -248,11 +254,11 @@ export function createWorld(scene: THREE.Scene): WorldHandles {
     getGroundHeightAt(worldX: number, worldZ: number): number {
       const gx = Math.round(worldX / BLOCK);
       const gz = Math.round(worldZ / BLOCK);
-      const hOff = terrainHeight(gx, gz);
-      for (let layer = 3; layer >= 0; layer--) {
+      for (let layer = TOTAL_LAYERS - 1; layer >= 0; layer--) {
         if (layer > 0 && groundRemoved.has(`${gx},${layer},${gz}`)) continue;
-        if (blockMap.has(`${gx},${layer},${gz}`)) {
-          return (layer - 3 + hOff) * BLOCK;
+        const entry = blockMap.get(`${gx},${layer},${gz}`);
+        if (entry) {
+          return entry.gy * BLOCK;
         }
       }
       return -12;
