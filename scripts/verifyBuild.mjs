@@ -21,6 +21,10 @@ const manifest = JSON.parse(
   fs.readFileSync(path.join(dist, 'manifest.webmanifest'), 'utf8')
 );
 
+if (/(?:src|href)=["']\/(?!\/)/i.test(html)) {
+  throw new Error('The production HTML contains root-absolute asset URLs; use relative paths for GitHub Pages.');
+}
+
 if (!html.includes('manifest.webmanifest')) {
   throw new Error('The production HTML does not reference the PWA manifest.');
 }
