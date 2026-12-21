@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: multiplatform-build-${{ github.ref }}
@@ -72,6 +72,8 @@ jobs:
 
   release:
     name: Publish tagged release
+    permissions:
+      contents: write
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [windows, android]
     runs-on: ubuntu-latest
