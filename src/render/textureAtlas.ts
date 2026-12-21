@@ -20,11 +20,19 @@ export interface BoxFaceUVs {
 
 const loader = new THREE.TextureLoader();
 
+function resolveAssetUrl(url: string): string {
+  // GitHub Pages serves this repository below /otv-ia-game-engine/.
+  // Resolve root-style asset paths relative to the app URL so they also work
+  // in local Vite, Electron (file://), and Capacitor builds.
+  if (/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(url)) return url;
+  return new URL(url.replace(/^\/+/, ''), document.baseURI).href;
+}
+
 export function loadArtTexture(
   url: string,
   options?: { repeatX?: number; repeatY?: number; maxAnisotropy?: number },
 ): THREE.Texture {
-  const tex = loader.load(url);
+  const tex = loader.load(resolveAssetUrl(url));
   tex.magFilter = THREE.LinearFilter;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.generateMipmaps = true;
