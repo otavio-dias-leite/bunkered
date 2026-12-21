@@ -211,7 +211,7 @@ function engineFsPlugin(): Plugin {
 
 export default defineConfig({
   base: './',
-  plugins: [localMultiplayerPlugin(), engineFsPlugin()],
+  plugins: [engineFsPlugin()],
   build: {
     rollupOptions: {
       output: {

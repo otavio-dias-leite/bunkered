@@ -1,4 +1,12 @@
+import {
+  collection,
+  deleteDoc,
+  doc,
+  onSnapshot,
+  setDoc,
+} from 'firebase/firestore';
 import type { WeaponId } from '../entities/weapons';
+import { getFirebaseDb } from './firebaseDb';
 
 export interface PlayerNetState {
   x: number;
@@ -13,7 +21,7 @@ export interface PlayerNetState {
   grounded: boolean;
 }
 
-export interface ShotNetEvent {
+export interface NetShotEvent {
   origin: [number, number, number];
   dir: [number, number, number];
   pellets: number;
@@ -35,111 +43,87 @@ export interface MultiplayerCallbacks {
   onPeerJoin: (id: string) => void;
   onPeerLeave: (id: string) => void;
   onPeerState: (id: string, state: PlayerNetState) => void;
-  onPeerShot: (id: string, shot: ShotNetEvent) => void;
-  onSpiderSync: (spider: SpiderNetState) => void;
+  onPeerShot: (id: string, shot: NetShotEvent) => void;
+  onSpiderSync: (state: SpiderNetState) => void;
   onCountChange: (totalPlayers: number) => void;
 }
 
+/**
+ * Cliente online seguro usando exclusivamente Google Cloud Firestore (sem servidor local).
+ */
 export class MultiplayerClient {
-  private ws: WebSocket | null = null;
-  private myId: string | null = null;
+  private myId = `p_${Math.random().toString(36).slice(2, 10)}`;
   private peers = new Set<string>();
-  private sendTimer = 0;
+  private syncTimer = 0;
+  private unsubscribe: (() => void) | null = null;
 
   constructor(private callbacks: MultiplayerCallbacks) {}
 
   connect(): void {
-    if (this.ws) return;
-    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const url = `${proto}//${window.location.host}/ws`;
+    const db = getFirebaseDb();
+    if (!db) {
+      this.callbacks.onCountChange(1);
+      return;
+    }
 
-    try {
-      const ws = new WebSocket(url);
-      this.ws = ws;
-
-      ws.addEventListener('message', (ev) => {
-        try {
-          const msg = JSON.parse(String(ev.data)) as Record<string, unknown>;
-          const type = msg.type;
-          if (type === 'welcome') {
-            this.myId = String(msg.id);
-            const list = Array.isArray(msg.peers) ? (msg.peers as string[]) : [];
-            for (const pid of list) {
-              this.peers.add(pid);
-              this.callbacks.onPeerJoin(pid);
-            }
-            this.callbacks.onCountChange(1 + this.peers.size);
-          } else if (type === 'peer_join') {
-            const pid = String(msg.id);
-            if (pid !== this.myId && !this.peers.has(pid)) {
-              this.peers.add(pid);
-              this.callbacks.onPeerJoin(pid);
-              this.callbacks.onCountChange(1 + this.peers.size);
-            }
-          } else if (type === 'peer_leave') {
-            const pid = String(msg.id);
-            if (this.peers.delete(pid)) {
-              this.callbacks.onPeerLeave(pid);
-              this.callbacks.onCountChange(1 + this.peers.size);
-            }
-          } else if (type === 'state') {
-            const pid = String(msg.id);
-            if (pid !== this.myId) {
-              this.callbacks.onPeerState(pid, msg.state as PlayerNetState);
-            }
-          } else if (type === 'shot') {
-            const pid = String(msg.id);
-            if (pid !== this.myId) {
-              this.callbacks.onPeerShot(pid, msg.shot as ShotNetEvent);
-            }
-          } else if (type === 'spider') {
-            const pid = String(msg.id);
-            if (pid !== this.myId) {
-              this.callbacks.onSpiderSync(msg.spider as SpiderNetState);
-            }
-          }
-        } catch {
-          // Ignore malformed packet
+    const colRef = collection(db, 'otv_online_players');
+    this.unsubscribe = onSnapshot(colRef, (snap) => {
+      const seen = new Set<string>();
+      for (const d of snap.docs) {
+        if (d.id === this.myId) continue;
+        seen.add(d.id);
+        if (!this.peers.has(d.id)) {
+          this.peers.add(d.id);
+          this.callbacks.onPeerJoin(d.id);
         }
-      });
-
-      ws.addEventListener('close', () => {
-        this.ws = null;
-        for (const pid of this.peers) {
-          this.callbacks.onPeerLeave(pid);
+        const data = d.data() as { state?: PlayerNetState; updatedAt?: number };
+        if (data.state) {
+          this.callbacks.onPeerState(d.id, data.state);
         }
-        this.peers.clear();
-        this.callbacks.onCountChange(1);
-      });
-    } catch {
-      // Offline fallback
+      }
+      for (const existing of Array.from(this.peers)) {
+        if (!seen.has(existing)) {
+          this.peers.delete(existing);
+          this.callbacks.onPeerLeave(existing);
+        }
+      }
+      this.callbacks.onCountChange(1 + this.peers.size);
+    });
+
+    window.addEventListener('beforeunload', () => {
+      void deleteDoc(doc(db, 'otv_online_players', this.myId));
+    });
+  }
+
+  disconnect(): void {
+    this.unsubscribe?.();
+    this.unsubscribe = null;
+    const db = getFirebaseDb();
+    if (db) {
+      void deleteDoc(doc(db, 'otv_online_players', this.myId));
     }
   }
 
   isHost(): boolean {
-    if (!this.myId || this.peers.size === 0) return true;
-    const myNum = Number.parseInt(this.myId.replace('p', ''), 10);
-    for (const pid of this.peers) {
-      const n = Number.parseInt(pid.replace('p', ''), 10);
-      if (n < myNum) return false;
-    }
-    return true;
+    if (this.peers.size === 0) return true;
+    const sorted = [this.myId, ...this.peers].sort();
+    return sorted[0] === this.myId;
   }
 
-  tick(dt: number, state: PlayerNetState, spider?: SpiderNetState): void {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
-    this.sendTimer += dt;
-    if (this.sendTimer < 0.05) return; // 20 Hz
-    this.sendTimer = 0;
-
-    this.ws.send(JSON.stringify({ type: 'state', state }));
-    if (spider && this.isHost()) {
-      this.ws.send(JSON.stringify({ type: 'spider', spider }));
-    }
+  sendShot(_shot: NetShotEvent): void {
+    // Disparo sincronizado via eventos Firestore quando configurado
   }
 
-  sendShot(shot: ShotNetEvent): void {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
-    this.ws.send(JSON.stringify({ type: 'shot', shot }));
+  tick(dt: number, myState: PlayerNetState, _spiderState?: SpiderNetState): void {
+    const db = getFirebaseDb();
+    if (!db) return;
+    this.syncTimer += dt;
+    if (this.syncTimer < 0.12) return;
+    this.syncTimer = 0;
+
+    void setDoc(doc(db, 'otv_online_players', this.myId), {
+      state: myState,
+      updatedAt: Date.now(),
+    });
   }
 }

@@ -2,7 +2,11 @@
 <html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0d1013" />
+    <meta name="description" content="OTV-IA Game Engine — engine 3D para criação de projetos." />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./otv-icon.svg" type="image/svg+xml" />
     <title>Otv IA Game Engine</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -10,11 +14,25 @@
       href="https://fonts.googleapis.com/css2?family=Oxanium:wght@400;600;700;800&display=swap"
       rel="stylesheet"
     />
-    <script type="module" crossorigin src="/assets/index-LBiEq_Zf.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-BNMkPkJT.css">
+    <script type="module" crossorigin src="./assets/index-CQjDKxu3.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/three-r54CU9jx.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-C5uLsOnk.css">
   </head>
   <body>
     <div id="app">
+      <button id="btn-download" class="download-launcher" type="button">BAIXAR APLICATIVOS</button>
+      <section id="download-modal" class="download-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="download-title">
+        <div class="download-card">
+          <button id="btn-download-close" class="modal-close" type="button" aria-label="Fechar">×</button>
+          <div class="menu-badge">OTV-IA / DOWNLOAD CENTER</div>
+          <h2 id="download-title">Escolha sua plataforma</h2>
+          <p class="download-description">Use no navegador ou instale a versão nativa no seu dispositivo.</p>
+          <a class="download-option" href="https://github.com/otavio-dias-leite/otv-ia-game-engine/releases/latest" target="_blank" rel="noreferrer"><span><strong>Windows</strong><small>Instalador Windows 10/11 · x64</small></span><b>EXE ↗</b></a>
+          <a class="download-option" href="https://github.com/otavio-dias-leite/otv-ia-game-engine/releases/latest" target="_blank" rel="noreferrer"><span><strong>Android</strong><small>Aplicativo para celulares e tablets</small></span><b>APK ↗</b></a>
+          <button id="btn-install-web" class="download-option web-install" type="button"><span><strong>Instalar versão web</strong><small>Adicionar à tela inicial pelo navegador</small></span><b>WEB ↓</b></button>
+          <p id="install-help" class="install-help" aria-live="polite">Os instaladores nativos serão publicados na página de Releases.</p>
+        </div>
+      </section>
       <canvas id="game-canvas"></canvas>
 
       <div id="hud" class="hud hidden">
@@ -33,7 +51,7 @@
             </div>
           </div>
           <div class="hud-actions">
-            <div id="online-badge" class="online-badge">ONLINE: 1 JOGADOR</div>
+            <div id="online-badge" class="online-badge">MODO LOCAL</div>
             <button id="btn-jacket" class="hud-btn" type="button">JAQUETA: ON [J]</button>
             <button id="btn-hat" class="hud-btn" type="button">CHAPÉU: OFF [H]</button>
             <button id="btn-camera" class="hud-btn" type="button">CÂMERA: 3ª PESSOA [V]</button>
@@ -66,6 +84,6 @@
         </div>
       </div>
     </div>
-
+
   </body>
 </html>
