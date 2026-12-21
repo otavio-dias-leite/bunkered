@@ -220,6 +220,35 @@ function getControlledPerson(): Person {
   return found ?? playerNode;
 }
 
+function getControlledSpiderBot(): SpiderBot | null {
+  return engineNodes.find((node): node is SpiderBot => node instanceof SpiderBot && node.aiMode === 'player' && node.root.visible) ?? null;
+}
+
+function moveAICharacter(person: Person, dx: number, dz: number, speed: number, dt: number): void {
+  const distance = Math.hypot(dx, dz);
+  if (distance < 0.001) return;
+  const dirX = dx / distance, dirZ = dz / distance;
+  if (person.isGrounded) {
+    const floorY = world.getGroundHeightAt(person.root.position.x, person.root.position.z);
+    const aheadX = person.root.position.x + dirX * 0.82;
+    const aheadZ = person.root.position.z + dirZ * 0.82;
+    const aheadFloor = world.getGroundHeightAt(aheadX, aheadZ);
+    let shouldJump = aheadFloor > floorY + 0.22 && aheadFloor - floorY <= 1.8;
+    if (!shouldJump) {
+      for (const obstacle of engineNodes) {
+        if (obstacle === person || !obstacle.collider.enabled || !obstacle.collider.climbable || !obstacle.root.visible) continue;
+        const ox = obstacle.root.position.x - aheadX, oz = obstacle.root.position.z - aheadZ;
+        const topY = obstacle.root.position.y + obstacle.collider.blocks * BLOCK_HEIGHT;
+        const rise = topY - person.root.position.y;
+        if (Math.hypot(ox, oz) < obstacle.collider.radius + 0.42 && rise > 0.22 && rise <= 1.8) { shouldJump = true; break; }
+      }
+    }
+    if (shouldJump) { person.vy = 8.0; person.isGrounded = false; }
+  }
+  person.root.position.x += dirX * speed * dt;
+  person.root.position.z += dirZ * speed * dt;
+}
+
 function getSwitchablePersons(active: Person): Person[] {
   return engineNodes.filter(
     (node): node is Person => node instanceof Person && node !== active && node.root.visible &&
@@ -389,12 +418,15 @@ const touchControls = new TouchControls(
       }
     },
     onJump: () => {
+      const spider = getControlledSpiderBot();
+      if (isPlaying && spider) {
+        if (spider.isGrounded) { spider.vy = 7.4; spider.isGrounded = false; }
+        return;
+      }
       const active = getControlledPerson();
       if (isPlaying && active.isGrounded && active.stamina >= 8) {
-        active.vy = 8.2;
-        active.isGrounded = false;
-        active.stamina = Math.max(0, active.stamina - 12);
-        staminaRegenDelay = 0.55;
+        active.vy = 8.2; active.isGrounded = false;
+        active.stamina = Math.max(0, active.stamina - 12); staminaRegenDelay = 0.55;
       }
     },
     onCycleCamera: () => {
@@ -525,7 +557,7 @@ const engineEditor = createEngineEditorUI(engineNodes, {
   onAssignPlayerAI: (targetChar) => {
     for (const n of engineNodes) {
       if (n instanceof Character && n !== targetChar && n.aiMode === 'player') {
-        n.aiMode = n instanceof PolicePerson ? 'police' : n instanceof SpiderBot ? 'spider_bot' : 'civilian';
+        n.aiMode = n instanceof Person ? 'companion' : n instanceof SpiderBot ? 'spider_bot' : 'civilian';
       }
     }
     targetChar.aiMode = 'player';
@@ -1086,12 +1118,14 @@ window.addEventListener('keydown', (e) => {
     selectWeapon('none');
     return;
   }
-  if (e.code === 'Space' && isPlaying && (active.isGrounded || attachedCollider) && !e.repeat && active.stamina >= 8) {
-    attachedCollider = null;
-    active.vy = 8.2;
-    active.isGrounded = false;
-    active.stamina = Math.max(0, active.stamina - 12);
-    staminaRegenDelay = 0.55;
+  if (e.code === 'Space' && isPlaying && !e.repeat) {
+    const spider = getControlledSpiderBot();
+    if (spider) {
+      if (spider.isGrounded) { spider.vy = 7.4; spider.isGrounded = false; }
+    } else if ((active.isGrounded || attachedCollider) && active.stamina >= 8) {
+      attachedCollider = null; active.vy = 8.2; active.isGrounded = false;
+      active.stamina = Math.max(0, active.stamina - 12); staminaRegenDelay = 0.55;
+    }
     return;
   }
   if (e.code === 'KeyC' && isPlaying && !e.repeat) {
@@ -1582,9 +1616,7 @@ function updatePersonEntity(
           // Sem arma: precisa chegar perto para dar soco! Com arma: mantém distância de tiro.
           const engageDist = hasWpn ? 7.5 : 1.7;
           if (sDist > engageDist) {
-            const step = (hasWpn ? 2.6 : 3.4) * dt;
-            person.root.position.x += (sdx / sDist) * step;
-            person.root.position.z += (sdz / sDist) * step;
+            moveAICharacter(person, sdx, sdz, hasWpn ? 2.6 : 3.4, dt);
             moveSpeedRatio = hasWpn ? 0.65 : 0.9;
             person.state = 'moving';
           } else {
@@ -1612,8 +1644,7 @@ function updatePersonEntity(
         const pDist = Math.hypot(pdx, pdz);
         if (pDist > 0.2) {
           person.root.rotation.y = lerpAngle(person.root.rotation.y, Math.atan2(pdx, pdz), 1 - Math.exp(-5 * dt));
-          person.root.position.x += (pdx / pDist) * 1.8 * dt;
-          person.root.position.z += (pdz / pDist) * 1.8 * dt;
+          moveAICharacter(person, pdx, pdz, 1.8, dt);
           moveSpeedRatio = 0.45;
           person.state = 'moving';
         } else {
@@ -1634,9 +1665,7 @@ function updatePersonEntity(
           person.root.rotation.y = lerpAngle(person.root.rotation.y, Math.atan2(bx, bz), 1 - Math.exp(-9 * dt));
           person.rig.setAiming(person.hasEquippedWeapon());
           if (botDist > 7.5) {
-            const step = Math.min(3.6 * dt, Math.max(0, botDist - 6.5));
-            person.root.position.x += bx / Math.max(botDist, 0.001) * step;
-            person.root.position.z += bz / Math.max(botDist, 0.001) * step;
+            moveAICharacter(person, bx, bz, 3.6, dt);
             moveSpeedRatio = 0.9; person.state = 'moving';
           } else person.state = 'attacking';
           if (person.fireCooldown <= 0 && botDist < 14 && person.hasEquippedWeapon()) {
@@ -1655,8 +1684,7 @@ function updatePersonEntity(
           person.rig.setAiming(false);
           if (followDist > 3.2) {
             person.root.rotation.y = lerpAngle(person.root.rotation.y, Math.atan2(dx, dz), 1 - Math.exp(-6 * dt));
-            person.root.position.x += dx / Math.max(followDist, 0.001) * 3.0 * dt;
-            person.root.position.z += dz / Math.max(followDist, 0.001) * 3.0 * dt;
+            moveAICharacter(person, dx, dz, 3.0, dt);
             moveSpeedRatio = 0.8; person.state = 'moving';
           } else person.state = 'idle';
         }
@@ -1664,8 +1692,7 @@ function updatePersonEntity(
         person.rig.setAiming(false);
         if (followDist > 2.8) {
           person.root.rotation.y = lerpAngle(person.root.rotation.y, Math.atan2(dx, dz), 1 - Math.exp(-6 * dt));
-          person.root.position.x += dx / Math.max(followDist, 0.001) * 3.0 * dt;
-          person.root.position.z += dz / Math.max(followDist, 0.001) * 3.0 * dt;
+          moveAICharacter(person, dx, dz, 3.0, dt);
           moveSpeedRatio = 0.8; person.state = 'moving';
         } else person.state = 'idle';
       }
@@ -1753,6 +1780,7 @@ function gameLoop(now: number): void {
 
   let playerMoving = false;
   let playerSprinting = false;
+  let spiderMoving = false;
 
   // Atualiza TODAS as Pessoas (Player + Policial + Civil + NPCs extras) pelo mesmo módulo Pessoa!
   for (const node of engineNodes) {
@@ -1846,12 +1874,48 @@ function gameLoop(now: number): void {
   for (const node of engineNodes) {
     if (!(node instanceof SpiderBot)) continue;
     const isCarried = carriedObject?.obj === node;
-    if (isPlaying && !isCarried && node.aiMode === 'spider_bot' && node.root.visible) {
+    if (isPlaying && !isCarried && node.root.visible && node.aiMode === 'player') {
+      let inputX = touchControls.state.moveX, inputZ = touchControls.state.moveZ;
+      if (keys.has('KeyW') || keys.has('ArrowUp')) inputZ -= 1;
+      if (keys.has('KeyS') || keys.has('ArrowDown')) inputZ += 1;
+      if (keys.has('KeyA') || keys.has('ArrowLeft')) inputX -= 1;
+      if (keys.has('KeyD') || keys.has('ArrowRight')) inputX += 1;
+      const inputLen = Math.hypot(inputX, inputZ);
+      spiderMoving = inputLen > 0.08;
+      if (spiderMoving) {
+        inputX /= inputLen; inputZ /= inputLen;
+        const sin = Math.sin(cameraController.yaw), cos = Math.cos(cameraController.yaw);
+        const moveX = inputX * cos + inputZ * sin;
+        const moveZ = -inputX * sin + inputZ * cos;
+        node.root.position.x += moveX * 4.6 * dt;
+        node.root.position.z += moveZ * 4.6 * dt;
+        node.root.rotation.y = Math.atan2(moveX, moveZ);
+      } else {
+        node.root.rotation.y = lerpAngle(node.root.rotation.y, cameraController.yaw + Math.PI, 1 - Math.exp(-12 * dt));
+      }
+      const prevX = node.root.position.x, prevZ = node.root.position.z;
+      const wrappedX = wrapCoord(prevX), wrappedZ = wrapCoord(prevZ);
+      if (wrappedX !== prevX || wrappedZ !== prevZ) {
+        cameraController.shiftBy(wrappedX - prevX, wrappedZ - prevZ);
+        node.root.position.x = wrappedX; node.root.position.z = wrappedZ;
+      }
+      if (isFiring || touchControls.state.isFiring) {
+        const cooldown = Number(node.root.userData.playerAttackCooldown ?? 0);
+        if (cooldown <= 0) {
+          cameraController.camera.getWorldDirection(tmpShotDir);
+          tmpMuzzle.set(node.root.position.x, node.root.position.y + 0.66, node.root.position.z).addScaledVector(tmpShotDir, 0.52);
+          projectileSystem.spawnShot(tmpMuzzle, tmpShotDir, 1, 0.025, 28, '#ff2b24', 24, hitTargetMap.get(node.id));
+          node.root.userData.playerAttackCooldown = 0.42;
+        }
+      }
+      node.root.userData.playerAttackCooldown = Math.max(0, Number(node.root.userData.playerAttackCooldown ?? 0) - dt);
+      node.robot.update(dt, elapsed, activePlayer.root.position, () => {}, undefined, true, spiderMoving);
+      node.syncFromRobot();
+      runBodyPhysics(node, node, node.physics.gravity, 0.45, 0, dt);
+    } else if (isPlaying && !isCarried && node.aiMode === 'spider_bot' && node.root.visible) {
       const targetChar = activePlayer;
       node.robot.update(
-        dt,
-        elapsed,
-        targetChar.root.position,
+        dt, elapsed, targetChar.root.position,
         (dmg) => {
           targetChar.takeDamage(dmg);
           if (!targetChar.isAlive) {
@@ -1864,17 +1928,10 @@ function gameLoop(now: number): void {
         },
       );
       node.syncFromRobot();
-      if (!node.isAlive) {
-        removeDeadObject(node);
-      } else {
-        runBodyPhysics(node, node, node.physics.gravity, 0.45, 0, dt);
-      }
+      runBodyPhysics(node, node, node.physics.gravity, 0.45, 0, dt);
     } else if (appMode === 'project_manager' && node.root.visible) {
       node.robot.update(dt, elapsed, policeNode.root.position, () => {});
       node.syncFromRobot();
-      if (!node.isAlive) {
-        removeDeadObject(node);
-      }
     }
   }
 
@@ -1883,7 +1940,8 @@ function gameLoop(now: number): void {
     viewportControls.update(dt);
     world.update(elapsed, viewportControls.camera.position);
   } else {
-    cameraController.update(activePlayer.root.position, dt, elapsed, playerMoving);
+    const controlledSpider = getControlledSpiderBot();
+    cameraController.update(controlledSpider?.root.position ?? activePlayer.root.position, dt, elapsed, controlledSpider ? spiderMoving : playerMoving);
     world.update(elapsed, cameraController.camera.position);
   }
 
