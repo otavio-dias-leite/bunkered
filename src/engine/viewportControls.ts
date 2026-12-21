@@ -112,7 +112,7 @@ export class EditorViewportController {
         // Escolhe o nó mais profundo da hierarquia atingido pelo raio.
         // Assim, clicar numa peça seleciona a peça, não o objeto-pai inteiro.
         let matched: (typeof pickables)[number] | undefined;
-        let matchedDepth = -1;
+        let matchedDepth = Number.POSITIVE_INFINITY;
         for (const candidate of pickables) {
           if (candidate.object.type === 'Scene' || !candidate.object.visible) continue;
           let cur: THREE.Object3D | null = hitObj;
@@ -126,7 +126,7 @@ export class EditorViewportController {
             depth++;
             cur = cur.parent;
           }
-          if (containsHit && depth > matchedDepth) {
+          if (containsHit && depth < matchedDepth) {
             matched = candidate;
             matchedDepth = depth;
           }
