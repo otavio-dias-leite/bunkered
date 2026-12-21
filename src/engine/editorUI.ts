@@ -23,7 +23,7 @@ import {
   type WorldQualityLevel,
 } from './graphicsSettings';
 
-export type SpawnableNodeTemplate = 'box' | 'sphere' | 'cylinder' | 'light' | 'npc' | 'spider' | 'terrain_grass' | 'terrain_sand' | 'terrain_snow' | 'terrain_stone' | 'block_grass' | 'block_dirt' | 'block_stone' | 'block_sand' | 'block_snow' | 'block_wood' | 'block_metal';
+export type SpawnableNodeTemplate = 'box' | 'sphere' | 'cylinder' | 'light' | 'npc' | 'spider' | 'terrain_grass' | 'terrain_sand' | 'terrain_snow' | 'terrain_stone' | 'block_grass' | 'block_dirt' | 'block_stone' | 'block_sand' | 'block_snow' | 'block_wood' | 'block_metal' | 'block_leaves' | 'block_glass' | 'block_brick' | 'block_gravel' | 'block_obsidian';
 
 export interface EngineEditorCallbacks {
   onBackToProjectManager: () => void;
@@ -375,6 +375,11 @@ export function createEngineEditorUI(
     { tpl: 'block_snow', label: 'Bloco -> Neve' },
     { tpl: 'block_wood', label: 'Bloco -> Madeira' },
     { tpl: 'block_metal', label: 'Bloco -> Metal' },
+    { tpl: 'block_leaves', label: 'Bloco -> Folhagem' },
+    { tpl: 'block_glass', label: 'Bloco -> Vidro' },
+    { tpl: 'block_brick', label: 'Bloco -> Tijolos' },
+    { tpl: 'block_gravel', label: 'Bloco -> Cascalho' },
+    { tpl: 'block_obsidian', label: 'Bloco -> Rocha vulcânica' },
   ];
   for (const opt of spawnOptions) {
     const b = makeBtn('#262e3d', '#3e4a61');
