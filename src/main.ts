@@ -556,7 +556,7 @@ const engineEditor = createEngineEditorUI(engineNodes, {
     const node = new PropObject(`import_${idx}`, name, 'Prop3D', modelRoot, 2, true);
     node.blocks = [createBlock('on_ready')];
     worldObj.addChild(node);
-    engineNodes.push(node);
+    engineNodes.push(...collectHierarchy(node));
     return node;
   },
   onSpawnNode: (tpl: SpawnableNodeTemplate, parentNode?: GameObject) => {
@@ -680,14 +680,13 @@ const engineEditor = createEngineEditorUI(engineNodes, {
     return null;
   },
   onDeleteNode: (node) => {
-    const idx = engineNodes.findIndex((n) => n.id === node.id);
     const descendants = collectHierarchy(node);
     for (const child of descendants) {
       const childIndex = engineNodes.findIndex((n) => n.id === child.id);
       if (childIndex !== -1) engineNodes.splice(childIndex, 1);
     }
-    worldObj.removeChild(node);
-    scene.remove(node.root);
+    if (node.parent) node.parent.removeChild(node);
+    node.root.parent?.remove(node.root);
   },
 });
 document.body.appendChild(engineEditor.root);
