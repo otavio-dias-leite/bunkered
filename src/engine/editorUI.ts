@@ -23,7 +23,7 @@ import {
   type WorldQualityLevel,
 } from './graphicsSettings';
 
-export type SpawnableNodeTemplate = 'box' | 'sphere' | 'cylinder' | 'light' | 'npc' | 'spider' | 'terrain_grass' | 'terrain_sand' | 'terrain_snow' | 'terrain_stone' | 'block_grass' | 'block_dirt' | 'block_stone' | 'block_sand' | 'block_snow' | 'block_wood' | 'block_metal' | 'block_leaves' | 'block_glass' | 'block_brick' | 'block_gravel' | 'block_obsidian';
+export type SpawnableObjectTemplate = 'box' | 'sphere' | 'cylinder' | 'light' | 'npc' | 'spider' | 'terrain_grass' | 'terrain_sand' | 'terrain_snow' | 'terrain_stone' | 'block_grass' | 'block_dirt' | 'block_stone' | 'block_sand' | 'block_snow' | 'block_wood' | 'block_metal' | 'block_leaves' | 'block_glass' | 'block_brick' | 'block_gravel' | 'block_obsidian';
 
 export interface EngineEditorCallbacks {
   onBackToProjectManager: () => void;
@@ -33,7 +33,7 @@ export interface EngineEditorCallbacks {
   onResetScene: () => void;
   onSelectNode: (node: GameObject) => void;
   onToolChange: (tool: GizmoTool, snap: boolean) => void;
-  onSpawnNode: (template: SpawnableNodeTemplate, parent?: GameObject) => GameObject | null;
+  onSpawnObject: (template: SpawnableObjectTemplate, parent?: GameObject) => GameObject | null;
   onImportModel?: (name: string, root: THREE.Group) => GameObject;
   onDeleteNode: (node: GameObject) => void;
   onAssignPlayerAI?: (charNode: Character) => void;
@@ -48,7 +48,7 @@ export function createEngineEditorUI(
   hide: () => void;
   refreshInspector: () => void;
   refreshTree: () => void;
-  selectNodeById: (id: string) => void;
+  selectObjectById: (id: string) => void;
   setActiveWorkspace: (ws: '3d' | 'blocks' | 'source') => void;
   logOutput: (msg: string) => void;
   setPlayState: (running: boolean) => void;
@@ -355,19 +355,19 @@ export function createEngineEditorUI(
   childModeLabel.style.cssText = 'display:flex;align-items:center;gap:8px;color:#cbd5e1;font-size:12px;padding:6px 2px;';
   const childModeToggle = document.createElement('input');
   childModeToggle.type = 'checkbox';
-  childModeLabel.append(childModeToggle, document.createTextNode('Montar como subobjeto do selecionado'));
+  childModeLabel.append(childModeToggle, document.createTextNode('Adicionar dentro do objeto selecionado'));
   addNodeCard.append(addNodeTitle, childModeLabel, addNodeList);
-  const spawnOptions: Array<{ tpl: SpawnableNodeTemplate; label: string }> = [
-    { tpl: 'box', label: 'Objeto -> Prop3D (Bloco / Parede)' },
-    { tpl: 'sphere', label: 'Objeto -> Prop3D (Esfera)' },
-    { tpl: 'cylinder', label: 'Objeto -> Prop3D (Pilar / Cilindro)' },
-    { tpl: 'light', label: 'Objeto -> PointLight3D (Luz Pontual)' },
-    { tpl: 'npc', label: 'Objeto -> Personagem -> Pessoa (Chibi NPC)' },
-    { tpl: 'spider', label: 'Objeto -> Personagem -> Bot -> Spider Bot (montável)' },
-    { tpl: 'terrain_grass', label: 'Mundo -> Terreno em blocos (grama + camadas)' },
-    { tpl: 'terrain_sand', label: 'Mundo -> Terreno de areia' },
-    { tpl: 'terrain_snow', label: 'Mundo -> Terreno de neve' },
-    { tpl: 'terrain_stone', label: 'Mundo -> Terreno rochoso' },
+  const spawnOptions: Array<{ tpl: SpawnableObjectTemplate; label: string }> = [
+    { tpl: 'box', label: 'Bloco / Parede' },
+    { tpl: 'sphere', label: 'Esfera' },
+    { tpl: 'cylinder', label: 'Pilar / Cilindro' },
+    { tpl: 'light', label: 'Luz Pontual' },
+    { tpl: 'npc', label: 'Personagem humano' },
+    { tpl: 'spider', label: 'Spider Bot' },
+    { tpl: 'terrain_grass', label: 'Terreno de grama' },
+    { tpl: 'terrain_sand', label: 'Terreno de areia' },
+    { tpl: 'terrain_snow', label: 'Terreno de neve' },
+    { tpl: 'terrain_stone', label: 'Terreno rochoso' },
     { tpl: 'block_grass', label: 'Bloco -> Grama' },
     { tpl: 'block_dirt', label: 'Bloco -> Terra' },
     { tpl: 'block_stone', label: 'Bloco -> Pedra' },
@@ -387,7 +387,7 @@ export function createEngineEditorUI(
     b.style.padding = '8px 10px';
     b.textContent = opt.label;
     b.onclick = () => {
-      const created = callbacks.onSpawnNode(opt.tpl, childModeToggle.checked ? selectedNode : undefined);
+      const created = callbacks.onSpawnObject(opt.tpl, childModeToggle.checked ? selectedNode : undefined);
       addNodeModal.style.display = 'none';
       if (created) {
         selectedNode = created;
@@ -395,7 +395,7 @@ export function createEngineEditorUI(
         refreshInspector();
         renderBlocks();
         callbacks.onSelectNode(created);
-        logOutput(`+ Nó instanciado: ${created.name} (${created.getClassChain()})`);
+        logOutput(`+ Objeto criado: ${created.name} (${created.getClassChain()})`);
       }
     };
     addNodeList.appendChild(b);
@@ -509,7 +509,7 @@ export function createEngineEditorUI(
     if (selectedNode.blocks.length === 0) {
       const empty = document.createElement('div');
       empty.style.cssText = 'color:#64748b;font-size:12px;padding:12px;text-align:center;';
-      empty.textContent = `${selectedNode.name} (${selectedNode.getClassChain()}): clique nos blocos à esquerda`;
+      empty.textContent = `${selectedNode.name}: adicione scripts pelos blocos à esquerda`;
       stackCol.appendChild(empty);
     }
 
@@ -609,25 +609,10 @@ export function createEngineEditorUI(
         color:${active ? '#ffffff' : '#cbd5e1'};font-size:12px;outline:${active ? '2px solid #f4b860' : 'none'};box-shadow:${active ? '0 2px 0 #111722, 0 4px 9px rgba(0,0,0,.28)' : 'none'};
       `;
 
-      if (node.children.length > 0) {
-        const toggleBtn = document.createElement('button');
-        toggleBtn.type = 'button';
-        const isCollapsed = collapsedNodes.has(node.id);
-        toggleBtn.textContent = isCollapsed ? '+' : '-';
-        toggleBtn.style.cssText = 'width:16px;height:16px;padding:0;font-size:11px;font-weight:700;background:#1e293b;color:#cbd5e1;border:none;border-radius:3px;cursor:pointer;flex-shrink:0;';
-        toggleBtn.onclick = (e) => {
-          e.stopPropagation();
-          if (isCollapsed) collapsedNodes.delete(node.id);
-          else collapsedNodes.add(node.id);
-          renderTree();
-        };
-        row.appendChild(toggleBtn);
-      }
       const nameSpan = document.createElement('span');
       nameSpan.style.cssText = 'flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;';
       const roleTag = node instanceof Character && node.aiMode === 'player' ? ' [Player]' : '';
       nameSpan.textContent = `${node.name}${roleTag}`;
-      nameSpan.title = node.getClassChain();
       row.appendChild(nameSpan);
 
       const icons = document.createElement('div');
@@ -636,11 +621,11 @@ export function createEngineEditorUI(
       if (node.blocks.length > 0) {
         const scr = document.createElement('span');
         scr.textContent = 'VS';
-        scr.title = 'VisualScript';
+        scr.title = 'Scripts';
         scr.style.cssText = 'font-size:10px;font-weight:700;opacity:0.85;';
         scr.onclick = (e) => {
           e.stopPropagation();
-          selectNodeById(node.id);
+          selectObjectById(node.id);
           setActiveWorkspace('blocks');
         };
         icons.appendChild(scr);
@@ -659,7 +644,7 @@ export function createEngineEditorUI(
       icons.appendChild(eye);
 
       row.appendChild(icons);
-      row.onclick = () => selectNodeById(node.id);
+      row.onclick = () => selectObjectById(node.id);
       treeList.appendChild(row);
     }
   }
@@ -681,13 +666,10 @@ export function createEngineEditorUI(
 
     // Class inheritance hierarchy & state
     const nodeSec = section(`${t('propNode')}: ${selectedNode.name}`);
-    const chainEl = document.createElement('div');
-    chainEl.style.cssText = 'font-size:11px;color:#93c5fd;font-family:Consolas,monospace;background:#0e1219;padding:4px 6px;border-radius:4px;border:1px solid #263147;';
-    chainEl.textContent = selectedNode.getClassChain();
     const stateEl = document.createElement('div');
     stateEl.style.cssText = 'font-size:11px;color:#cbd5e1;';
     stateEl.textContent = `Estado: ${selectedNode.state}`;
-    nodeSec.append(chainEl, stateEl);
+    nodeSec.append(stateEl);
 
     if (selectedNode.removable) {
       const delBtn = makeBtn('#7f1d1d', '#b91c1c');
@@ -1060,7 +1042,7 @@ export function createEngineEditorUI(
     }
   }
 
-  function selectNodeById(id: string): void {
+  function selectObjectById(id: string): void {
     const found = nodes.find((n) => n.id === id);
     if (!found) return;
     selectedNode = found;
@@ -1193,7 +1175,7 @@ export function createEngineEditorUI(
   function applyTranslations(): void {
     btnPM.textContent = `← ${t('backToPM')}`;
     btnWs3D.textContent = t('ws3d');
-    btnWsBlocks.textContent = t('wsVisualScript');
+    btnWsBlocks.textContent = t('wsScripts');
     btnWsSource.textContent = t('wsSource');
     btnRun.textContent = t('runProject');
     btnPause.textContent = t('pauseScene');
@@ -1245,7 +1227,7 @@ export function createEngineEditorUI(
     },
     refreshInspector,
     refreshTree: renderTree,
-    selectNodeById,
+    selectObjectById,
     setActiveWorkspace,
     logOutput,
     setPlayState: (running: boolean) => {
