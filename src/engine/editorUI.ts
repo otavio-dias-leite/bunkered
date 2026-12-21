@@ -1232,7 +1232,6 @@ export function createEngineEditorUI(
     btnScaleTool.textContent = t('toolScale');
     btnSnapTool.textContent = `# ${t('toolSnap')}`;
     btnAddNode.textContent = t('addNodeBtn');
-    flyHintEl.textContent = '';
     sceneTitle.textContent = t('sceneTree');
     fsTitle.textContent = t('fileSystem');
     inspHead.textContent = t('inspector');
