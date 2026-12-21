@@ -32,7 +32,7 @@ export function createProjectManagerUI(callbacks: ProjectManagerCallbacks): {
   root: HTMLDivElement;
   show: () => void;
   hide: () => void;
-  getSelectedProject: () => EngineProject;
+  getSelectedProject: () => EngineProject | null;
 } {
   let rootWorkspacePath = 'otv-ia-game-engine (Local Workspace)';
   let projects: EngineProject[] = loadStoredProjects();
@@ -482,8 +482,8 @@ export function createProjectManagerUI(callbacks: ProjectManagerCallbacks): {
     callbacks.onOpenProjectEngine(proj);
   };
 
-  function getSelectedProject(): EngineProject {
-    return projects.find((p) => p.id === selectedId) ?? projects[0];
+  function getSelectedProject(): EngineProject | null {
+    return projects.find((p) => p.id === selectedId) ?? projects[0] ?? null;
   }
 
   btnEdit.onclick = () => callbacks.onOpenProjectEngine(getSelectedProject());
