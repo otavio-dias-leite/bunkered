@@ -664,6 +664,7 @@ export function createEngineEditorUI(
     }
 
     if (selectedNode instanceof Character) {
+      const character = selectedNode;
       const mindSec = section('Mente');
       const mindSelect = document.createElement('select');
       mindSelect.style.cssText = 'width:100%;background:#0e1219;color:#f8fafc;border:1px solid #354054;border-radius:5px;padding:6px;';
@@ -681,9 +682,9 @@ export function createEngineEditorUI(
         option.textContent = label;
         mindSelect.appendChild(option);
       }
-      mindSelect.value = selectedNode.aiMode;
+      mindSelect.value = character.aiMode;
       mindSelect.onchange = () => {
-        selectedNode.aiMode = mindSelect.value as AIMode;
+        character.aiMode = mindSelect.value as AIMode;
         renderTree();
       };
       mindSec.appendChild(mindSelect);
@@ -691,7 +692,7 @@ export function createEngineEditorUI(
       const bodySec = section('Corpo');
       const bodyInfo = document.createElement('div');
       bodyInfo.style.cssText = 'font-size:11px;color:#cbd5e1;';
-      bodyInfo.textContent = selectedNode instanceof Person
+      bodyInfo.textContent = character instanceof Person
         ? 'Corpo humano: Cabeça, Braços, Pernas e acessórios. As partes podem ser selecionadas separadamente na hierarquia.'
         : 'Corpo modular: selecione as partes do robô individualmente na hierarquia.';
       bodySec.appendChild(bodyInfo);
@@ -699,7 +700,7 @@ export function createEngineEditorUI(
       const skinSec = section('Skin');
       const skinSelect = document.createElement('select');
       skinSelect.style.cssText = 'width:100%;background:#0e1219;color:#f8fafc;border:1px solid #354054;border-radius:5px;padding:6px;';
-      const skinOptions: Array<[string, string]> = selectedNode instanceof Person
+      const skinOptions: Array<[string, string]> = character instanceof Person
         ? [['#ffffff', 'Padrão'], ['#8b5a3c', 'Homem negro'], ['#e8c39e', 'Homem branco'], ['#bd875f', 'Homem pardo']]
         : [['#ffffff', 'Padrão'], ['#b52b32', 'Bot vermelho'], ['#2878c7', 'Bot azul'], ['#303642', 'Bot preto']];
       for (const [value, label] of skinOptions) {
@@ -708,14 +709,14 @@ export function createEngineEditorUI(
         option.textContent = label;
         skinSelect.appendChild(option);
       }
-      skinSelect.value = selectedNode instanceof Person && selectedNode.skinPreset.startsWith('#')
-        ? selectedNode.skinPreset : '#ffffff';
+      skinSelect.value = character instanceof Person && character.skinPreset.startsWith('#')
+        ? character.skinPreset : '#ffffff';
       skinSelect.onchange = () => {
-        if (selectedNode instanceof Person) {
-          selectedNode.setSkinColor(skinSelect.value);
+        if (character instanceof Person) {
+          character.setSkinColor(skinSelect.value);
         } else {
-          selectedNode.skinPreset = skinSelect.value;
-          selectedNode.root.traverse((part) => {
+          character.skinPreset = skinSelect.value;
+          character.root.traverse((part) => {
             if (part instanceof THREE.Mesh) {
               const materials = Array.isArray(part.material) ? part.material : [part.material];
               for (const material of materials) {
