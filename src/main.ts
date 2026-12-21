@@ -559,7 +559,7 @@ const engineEditor = createEngineEditorUI(engineNodes, {
     engineNodes.push(...collectHierarchy(node));
     return node;
   },
-  onSpawnObject: (tpl: SpawnableNodeTemplate, parentNode?: GameObject) => {
+  onSpawnObject: (tpl: SpawnableObjectTemplate, parentNode?: GameObject) => {
     const idx = customNodeSeq++;
     const targetParent = parentNode && parentNode.nodeType !== 'World' ? parentNode : worldObj;
     const attachNode = (node: GameObject): void => {
