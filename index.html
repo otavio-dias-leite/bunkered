@@ -111,6 +111,11 @@
         });
         window.addEventListener('unhandledrejection', (event) => showError(event.reason));
         window.addEventListener('otv-ia-ready', () => { overlay.style.display = 'none'; });
+        window.setTimeout(() => {
+          if (!document.getElementById('godot-project-manager')) {
+            showError('A engine não criou a interface inicial após 25 segundos. Verifique o Console (F12).');
+          }
+        }, 25000);
         document.getElementById('boot-reload').addEventListener('click', () => location.reload());
       })();
     </script>
