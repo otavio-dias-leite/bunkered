@@ -108,11 +108,40 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
   const headGroup = new THREE.Group();
   headGroup.position.y = HEAD_BASE_Y - 0.54;
 
+  // A textura da expressão contém pele, olhos e boca. A cor do material
+  // multiplicava a textura inteira e tingia o rosto; agora o shader colore
+  // somente os pixels escuros dentro das duas regiões dos olhos.
+  const eyeTint = new THREE.Color('#11131a');
   const faceExprMat = new THREE.MeshStandardMaterial({
     map: loadArtTexture('/textures/expr_normal.png'),
+    color: '#ffffff',
     roughness: 0.72,
     metalness: 0.05,
   });
+  faceExprMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uEyeTint = { value: eyeTint };
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <common>',
+      `#include <common>
+      uniform vec3 uEyeTint;`,
+    );
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <map_fragment>',
+      `#include <map_fragment>
+      // Coordenadas locais da face frontal: duas máscaras independentes.
+      vec2 eyeUv = vMapUv;
+      float leftEye = 1.0 - smoothstep(0.105, 0.19,
+        length((eyeUv - vec2(0.31, 0.58)) * vec2(1.0, 1.45)));
+      float rightEye = 1.0 - smoothstep(0.105, 0.19,
+        length((eyeUv - vec2(0.69, 0.58)) * vec2(1.0, 1.45)));
+      float eyeRegion = max(leftEye, rightEye);
+      float sourceLuma = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+      float darkInk = 1.0 - smoothstep(0.12, 0.38, sourceLuma);
+      float eyeMask = eyeRegion * darkInk;
+      diffuseColor.rgb = mix(diffuseColor.rgb, uEyeTint, eyeMask);`,
+    );
+  };
+  faceExprMat.customProgramCacheKey = () => 'otv-eye-tint-v1';
   applyPlanetCurvature(faceExprMat);
 
   const headGeo = createMappedRoundedBox(0.60, 0.60, 0.60, 0.065, ATLAS_SIZE, ATLAS_SIZE, {
@@ -619,7 +648,13 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
   };
 
   const setEyeColor = (hex: string): void => {
-    faceExprMat.color.set(hex === '#11131a' ? '#ffffff' : hex);
+    // Atualiza apenas o uniforme do shader; a pele, sobrancelhas e boca
+    // continuam usando as cores originais da textura de expressão.
+    try {
+      eyeTint.set(hex);
+    } catch {
+      eyeTint.set('#11131a');
+    }
   };
 
   const triggerRecoil = (amount: number): void => {
