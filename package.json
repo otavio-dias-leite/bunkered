@@ -13,7 +13,8 @@
     "desktop:dev": "npm run build && electron .",
     "desktop:dist": "npm run build && electron-builder --win nsis --x64 --publish never",
     "android:sync": "npm run build && cap sync android",
-    "android:open": "cap open android"
+    "android:open": "cap open android",
+    "verify:build": "node scripts/verifyBuild.mjs"
   },
   "dependencies": {
     "@capacitor/core": "^7.4.3",
