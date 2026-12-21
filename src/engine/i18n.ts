@@ -19,7 +19,6 @@ const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     pmEdit: 'Editar na Engine',
     pmRun: 'Executar Projeto',
     pmRemove: 'Remover',
-    pmOpenHint: 'Clique duplo ou selecione um projeto para abrir o Editor Godot 3D',
     pmModalCreateTitle: 'Criar Novo Projeto',
     pmProjectName: 'Nome do Projeto:',
     pmProjectPath: 'Pasta / Caminho Local:',
@@ -68,7 +67,6 @@ const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     toolScale: 'Escala (R)',
     toolSnap: 'Grade',
     addNodeBtn: '+ Adicionar Nó 3D',
-    flyHint: 'Botão Direito + WASD: Voar | Clique Esq: Selecionar Nó | Scroll: Zoom',
 
     sceneTree: 'Cena (Scene Tree)',
     fileSystem: 'Sistema de Arquivos (FileSystem)',
@@ -115,7 +113,6 @@ const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     pmEdit: 'Edit in Engine',
     pmRun: 'Run Project',
     pmRemove: 'Remove',
-    pmOpenHint: 'Double-click or select a project to enter the Godot-style 3D Editor',
     pmModalCreateTitle: 'Create New Project',
     pmProjectName: 'Project Name:',
     pmProjectPath: 'Local Folder / Path:',
@@ -164,7 +161,6 @@ const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     toolScale: 'Scale (R)',
     toolSnap: 'Grid',
     addNodeBtn: '+ Add 3D Node',
-    flyHint: 'Right Mouse + WASD: Fly | Left Click: Select Node | Scroll: Zoom',
 
     sceneTree: 'Scene Tree',
     fileSystem: 'FileSystem',
@@ -211,7 +207,6 @@ const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     pmEdit: '在引擎中编辑',
     pmRun: '运行项目',
     pmRemove: '移除',
-    pmOpenHint: '双击或选择项目以进入类 Godot 3D 编辑器',
     pmModalCreateTitle: '创建新项目',
     pmProjectName: '项目名称：',
     pmProjectPath: '本地文件夹 / 路径：',
@@ -260,7 +255,6 @@ const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     toolScale: '缩放 (R)',
     toolSnap: '网格',
     addNodeBtn: '+ 添加 3D 节点',
-    flyHint: '右键 + WASD: 飞行 | 左键点击: 选择节点 | 滚轮: 缩放',
 
     sceneTree: '场景树 (Scene Tree)',
     fileSystem: '文件系统 (FileSystem)',
