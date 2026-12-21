@@ -32,7 +32,6 @@ import { createEngineEditorUI, type SpawnableNodeTemplate } from './engine/edito
 import { createBlock, executeNodeBlocks } from './engine/blockProgramming';
 import { createProjectManagerUI, type EngineProject } from './engine/projectManager';
 import { EditorViewportController } from './engine/viewportControls';
-import { GENERATED_SCENE_NODES } from './engine/generatedSceneData';
 import {
   addSmoothCartoonOutline,
   loadArtTexture,
@@ -183,10 +182,7 @@ const hudNode = new UIObject('hud_ui', 'HUD (UI)', hud);
 playerNode.addChild(cameraNode);
 playerNode.addChild(hudNode);
 
-for (const child of [playerNode, policeNode, civilianNode, spiderNode]) {
-  worldObj.addChild(child);
-  scene.add(child.root);
-}
+// Cena inicial vazia: personagens e bots só são adicionados quando o usuário os cria.
 
 function collectHierarchy(node: GameObject, out: GameObject[] = []): GameObject[] {
   out.push(node);
@@ -198,19 +194,7 @@ function collectHierarchy(node: GameObject, out: GameObject[] = []): GameObject[
 
 const engineNodes: GameObject[] = collectHierarchy(worldObj);
 
-// Hidrata nós e scripts salvos no código-fonte (src/engine/generatedSceneData.ts)
-for (const saved of GENERATED_SCENE_NODES) {
-  const existing = engineNodes.find((n) => n.id === saved.id);
-  if (existing) {
-    if (existing.nodeType !== 'World' && existing.nodeType !== 'Camera3D') {
-      existing.root.position.set(...saved.position);
-      existing.root.scale.set(...saved.scale);
-    }
-    if (Array.isArray(saved.blocks) && saved.blocks.length > 0) {
-      existing.blocks = saved.blocks.map((b) => ({ ...b }));
-    }
-  }
-}
+const engineNodes: GameObject[] = [worldObj];
 
 // Helper: retorna o Personagem controlado atualmente pelo jogador (IA === 'player')
 function getControlledPerson(): Person {
@@ -440,7 +424,7 @@ const touchControls = new TouchControls(
 // --- Gerenciador de Projetos & Editor Engine ---
 function applyProjectTemplate(proj: EngineProject): void {
   currentProject = proj;
-  if (proj.template === 'sandbox') {
+  if (proj.template === 'blank' || proj.template === 'sandbox') {
     spiderNode.root.visible = false;
     spiderNode.robot.hasCollision = false;
     spiderNode.aiMode = 'none';
@@ -542,11 +526,14 @@ const engineEditor = createEngineEditorUI(engineNodes, {
   },
   onStopPlay: () => exitPlayMode(),
   onResetScene: () => {
-    playerNode.root.position.set(0, 0, 4);
-    policeNode.root.position.set(-2.5, 0, -3.5);
-    civilianNode.root.position.set(2.5, 0, -3.0);
-    spiderNode.root.position.set(5.5, 0, -5.5);
-    spiderNode.setHp(spiderNode.maxHp);
+    for (const node of [...engineNodes]) {
+      if (node !== worldObj && node.removable) {
+        worldObj.removeChild(node);
+        scene.remove(node.root);
+        const index = engineNodes.indexOf(node);
+        if (index >= 0) engineNodes.splice(index, 1);
+      }
+    }
     if (currentProject) applyProjectTemplate(currentProject);
   },
   onSelectNode: (node) => {
@@ -621,7 +608,7 @@ const engineEditor = createEngineEditorUI(engineNodes, {
       node.blocks = [createBlock('on_ready')];
       node.onColorChange = (hex) => { mat.color.set(hex); };
       worldObj.addChild(node);
-      engineNodes.push(node);
+      engineNodes.push(...collectHierarchy(node));
       return node;
     }
 
@@ -655,7 +642,7 @@ const engineEditor = createEngineEditorUI(engineNodes, {
       npcNode.blocks = [createBlock('on_process'), createBlock('look_at', 'player')];
       scene.add(npcNode.root);
       worldObj.addChild(npcNode);
-      engineNodes.push(npcNode);
+      engineNodes.push(...collectHierarchy(npcNode));
       return npcNode;
     }
 
