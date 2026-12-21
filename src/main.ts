@@ -78,7 +78,6 @@ const weaponButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.
 const gameRenderer = new HDGameRenderer(canvas);
 const scene = new THREE.Scene();
 const cameraController = new CameraController(56, 'emp_carbine');
-scene.add(cameraController.camera);
 
 const world = createWorld(scene);
 const projectileSystem = new ProjectileSystem(scene);
@@ -182,6 +181,32 @@ const hudNode = new UIObject('hud_ui', 'HUD (UI)', hud);
 playerNode.addChild(cameraNode);
 playerNode.addChild(hudNode);
 
+// A Camera3D pertence fisicamente ao Personagem ativo, não fica solta na Cena.
+function attachCameraToPerson(person: Person): void {
+  const camera = cameraController.camera;
+  if (camera.parent === person.root) return;
+
+  camera.updateWorldMatrix(true, false);
+  const worldPosition = camera.getWorldPosition(new THREE.Vector3());
+  const worldQuaternion = camera.getWorldQuaternion(new THREE.Quaternion());
+
+  camera.removeFromParent();
+  person.root.add(camera);
+  person.root.updateWorldMatrix(true, false);
+  camera.position.copy(person.root.worldToLocal(worldPosition));
+
+  const parentWorldQuaternion = person.root.getWorldQuaternion(new THREE.Quaternion());
+  camera.quaternion.copy(parentWorldQuaternion.invert().multiply(worldQuaternion));
+  camera.updateMatrixWorld(true);
+
+  if (cameraNode.parent && cameraNode.parent !== person) {
+    cameraNode.parent.removeChild(cameraNode);
+  }
+  if (cameraNode.parent !== person) person.addChild(cameraNode);
+}
+
+attachCameraToPerson(playerNode);
+
 // Cena inicial vazia: personagens e bots só são adicionados quando o usuário os cria.
 
 function collectHierarchy(node: GameObject, out: GameObject[] = []): GameObject[] {
@@ -261,6 +286,7 @@ function switchControlledPerson(): void {
   current.rig.setBodyVisible(true);
   if (!current.hasEquippedWeapon()) current.setWeapon('emp_carbine');
   next.aiMode = 'player';
+  attachCameraToPerson(next);
   next.rig.setAiming(false);
   next.rig.setBodyVisible(cameraController.mode === 'third_person');
   next.targetYaw = next.root.rotation.y;
@@ -1807,6 +1833,7 @@ function gameLoop(now: number): void {
   }
 
   const activePlayer = getControlledPerson();
+  attachCameraToPerson(activePlayer);
   if (isPlaying) {
     const canSwitch = getSwitchablePersons(activePlayer).length > 0;
     btnSwitchCharacter.disabled = !canSwitch;
