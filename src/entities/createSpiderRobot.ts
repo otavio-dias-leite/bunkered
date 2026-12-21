@@ -238,12 +238,6 @@ export function createSpiderRobot(): SpiderRobot {
     const next = Math.floor(Math.random() * (count - 1));
     return next >= prev ? next + 1 : next;
   };
-  let spawnIndex = 0;
-  const spawnPoints: Array<[number, number]> = [
-    [6.5, -6.5],
-    [-8.5, -7.5],
-    [8.0, 5.5],
-  ];
 
   // Partículas de explosão ao sumir
   interface ExplosionParticle {
@@ -389,21 +383,7 @@ export function createSpiderRobot(): SpiderRobot {
         spawnExplosion(_deathOrigin);
       }
 
-      if (respawnTimer <= 0) {
-        spawnIndex = (spawnIndex + 1) % spawnPoints.length;
-        const [sx, sz] = spawnPoints[spawnIndex];
-        root.position.set(sx, 0, sz);
-        robot.hp = robot.maxHp;
-        robot.isAlive = true;
-        robot.hasCollision = true;
-        exploded = false;
-        bodyGroup.visible = true;
-        hpFill.scale.x = 1;
-        hpFill.position.x = 0;
-        hpBarGroup.visible = true;
-        bodyGroup.position.y = 0.54;
-        bodyGroup.rotation.set(0, 0, 0);
-      }
+      // Robôs destruídos permanecem destruídos. Só uma nova ação de criação pode gerar outro.
       return;
     }
 
