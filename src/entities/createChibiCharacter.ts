@@ -27,6 +27,7 @@ export interface ChibiCharacter {
   setHatEquipped: (equipped: boolean) => void;
   setExpression: (expr: FaceExpression) => void;
   setEyeColor: (hex: string) => void;
+  setSkinColor: (hex: string) => void;
   setAiming: (aiming: boolean) => void;
   setAimPitch: (pitch: number) => void;
   setLookTwist: (twistYaw: number) => void;
@@ -912,6 +913,7 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
     setHatEquipped,
     setExpression,
     setEyeColor,
+    setSkinColor: (hex: string) => { mat.color.set(hex); },
     setAiming,
     setAimPitch,
     setLookTwist,
