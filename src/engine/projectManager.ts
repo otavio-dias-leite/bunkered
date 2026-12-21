@@ -111,7 +111,6 @@ export function createProjectManagerUI(callbacks: ProjectManagerCallbacks): {
     </svg>
     <div>
       <div id="pm-title" style="font-size:14px;font-weight:700;letter-spacing:0.6px;color:#f8fafc;"></div>
-      <div id="pm-sub" style="font-size:11px;color:#8fa1b8;"></div>
     </div>
   `;
 
@@ -609,9 +608,7 @@ export function createProjectManagerUI(callbacks: ProjectManagerCallbacks): {
 
   function applyTranslations(): void {
     const titleEl = root.querySelector('#pm-title');
-    const subEl = root.querySelector('#pm-sub');
     if (titleEl) titleEl.textContent = t('engineTitle');
-    if (subEl) subEl.textContent = t('pmSubtitle');
     tabLocal.textContent = t('pmTabLocal');
     tabTemplates.textContent = t('pmTabTemplates');
     langLbl.textContent = `${t('options')} (${t('language')}):`;
