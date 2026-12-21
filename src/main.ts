@@ -234,7 +234,11 @@ const multiplayer = new MultiplayerClient({
     onlineBadge.textContent = total === 1 ? 'ONLINE: 1 JOGADOR' : `ONLINE: ${total} JOGADORES`;
   },
 });
-multiplayer.connect();
+if (window.location.port === '5173') {
+  multiplayer.connect();
+} else {
+  onlineBadge.textContent = 'MODO LOCAL';
+}
 
 // --- Touch Controls (Mobile) ---
 const touchControls = new TouchControls(
