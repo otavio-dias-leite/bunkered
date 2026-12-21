@@ -23,7 +23,7 @@ import {
   type WorldQualityLevel,
 } from './graphicsSettings';
 
-export type SpawnableNodeTemplate = 'box' | 'sphere' | 'cylinder' | 'light' | 'npc' | 'spider' | 'terrain_grass' | 'terrain_sand' | 'terrain_snow' | 'terrain_stone';
+export type SpawnableNodeTemplate = 'box' | 'sphere' | 'cylinder' | 'light' | 'npc' | 'spider' | 'terrain_grass' | 'terrain_sand' | 'terrain_snow' | 'terrain_stone' | 'block_grass' | 'block_dirt' | 'block_stone' | 'block_sand' | 'block_snow' | 'block_wood' | 'block_metal';
 
 export interface EngineEditorCallbacks {
   onBackToProjectManager: () => void;
@@ -361,6 +361,13 @@ export function createEngineEditorUI(
     { tpl: 'terrain_sand', label: 'Mundo -> Terreno de areia' },
     { tpl: 'terrain_snow', label: 'Mundo -> Terreno de neve' },
     { tpl: 'terrain_stone', label: 'Mundo -> Terreno rochoso' },
+    { tpl: 'block_grass', label: 'Bloco -> Grama' },
+    { tpl: 'block_dirt', label: 'Bloco -> Terra' },
+    { tpl: 'block_stone', label: 'Bloco -> Pedra' },
+    { tpl: 'block_sand', label: 'Bloco -> Areia' },
+    { tpl: 'block_snow', label: 'Bloco -> Neve' },
+    { tpl: 'block_wood', label: 'Bloco -> Madeira' },
+    { tpl: 'block_metal', label: 'Bloco -> Metal' },
   ];
   for (const opt of spawnOptions) {
     const b = makeBtn('#262e3d', '#3e4a61');
