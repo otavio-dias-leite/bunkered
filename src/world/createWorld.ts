@@ -12,6 +12,8 @@ export interface WorldHandles {
   hasGroundAt: (worldX: number, worldZ: number) => boolean;
   getGroundHeightAt: (worldX: number, worldZ: number) => number;
   getNearbyTerrainColliders: (worldX: number, worldZ: number, entityY?: number) => ColliderBody[];
+  setTerrainEnabled: (enabled: boolean) => void;
+  setTerrainStyle: (style: 'grass' | 'sand' | 'snow' | 'stone') => void;
 }
 
 function createStylizedSkyDome(sunDir: THREE.Vector3): {
@@ -159,6 +161,14 @@ export function createWorld(scene: THREE.Scene): WorldHandles {
     return inst;
   });
   const groundInst = layerInsts[3];
+  let terrainEnabled = false;
+  layerInsts.forEach((inst) => { inst.visible = false; });
+  const terrainStyleColors: Record<'grass' | 'sand' | 'snow' | 'stone', string> = {
+    grass: '#ffffff', sand: '#d9c18a', snow: '#dcecff', stone: '#9aa2ad',
+  };
+  const setTerrainStyle = (style: 'grass' | 'sand' | 'snow' | 'stone'): void => {
+    layerMats.forEach((material) => material.color.set(terrainStyleColors[style]));
+  };
   const groundDummy = new THREE.Object3D();
 
   interface VoxelCell {
@@ -350,6 +360,11 @@ export function createWorld(scene: THREE.Scene): WorldHandles {
   return {
     groundInst,
     terrainInsts: layerInsts,
+    setTerrainEnabled(enabled: boolean): void {
+      terrainEnabled = enabled;
+      layerInsts.forEach((inst) => { inst.visible = enabled; });
+    },
+    setTerrainStyle,
     applySettings,
     update(time: number, cameraPos: THREE.Vector3): void {
       if (sun.castShadow && Math.abs(time - lastShadowTick) > 0.01) {
@@ -376,7 +391,7 @@ export function createWorld(scene: THREE.Scene): WorldHandles {
       const gz = Math.round(worldZ / BLOCK);
       const ck = cKey(gx, gz);
       const topGy = columnTopMap.get(ck);
-      if (topGy === undefined || topGy <= FOUNDATION_GY) return null; // Camada Fundação inquebrável!
+      if (!terrainEnabled || topGy === undefined || topGy <= FOUNDATION_GY) return null; // Camada Fundação inquebrável!
 
       const key = vKey(gx, topGy, gz);
       const cell = voxelMap.get(key);
@@ -431,13 +446,13 @@ export function createWorld(scene: THREE.Scene): WorldHandles {
     hasGroundAt(worldX: number, worldZ: number): boolean {
       const gx = Math.round(worldX / BLOCK);
       const gz = Math.round(worldZ / BLOCK);
-      return columnTopMap.has(cKey(gx, gz));
+      return terrainEnabled && columnTopMap.has(cKey(gx, gz));
     },
     getGroundHeightAt(worldX: number, worldZ: number): number {
       const gx = Math.round(worldX / BLOCK);
       const gz = Math.round(worldZ / BLOCK);
       const topGy = columnTopMap.get(cKey(gx, gz));
-      return topGy !== undefined ? topGy * BLOCK : -12;
+      return terrainEnabled && topGy !== undefined ? topGy * BLOCK : -12;
     },
     getNearbyTerrainColliders: (() => {
       const half = BLOCK * 0.5;
@@ -455,6 +470,7 @@ export function createWorld(scene: THREE.Scene): WorldHandles {
         const cx = Math.round(worldX / BLOCK);
         const cz = Math.round(worldZ / BLOCK);
         out.length = 0;
+        if (!terrainEnabled) return out;
         let used = 0;
         for (let dx = -1; dx <= 1; dx++) {
           for (let dz = -1; dz <= 1; dz++) {
