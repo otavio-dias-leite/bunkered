@@ -72,7 +72,8 @@ function createStylizedSkyDome(sunDir: THREE.Vector3): {
           sky = mix(uHorizonColor, uMidSkyColor, midT);
           sky = mix(sky, uZenithColor, zenT);
         } else {
-          float lowT = smoothstep(0.0, -0.25, h);
+          // smoothstep exige edge0 < edge1; a ordem invertida gerava resultado indefinido no GLSL.
+          float lowT = 1.0 - smoothstep(-0.25, 0.0, h);
           sky = mix(uHorizonColor, uGroundColor, lowT);
         }
 
