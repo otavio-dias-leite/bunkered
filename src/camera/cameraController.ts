@@ -146,8 +146,9 @@ export class CameraController {
       const forwardZ = -Math.cos(this.yaw);
       const downRatio = THREE.MathUtils.clamp(-this.pitch / 1.36, 0, 1);
       const upRatio = THREE.MathUtils.clamp(this.pitch / 1.36, 0, 1);
-      // Mantém olho sempre à frente do tronco/mochila (+0.14..+0.50m) evitando cortes no corpo/mochila
-      const forwardOffset = 0.14 + downRatio * 0.36 - upRatio * 0.02;
+      // Recuo leve da câmera para enquadrar melhor a arma, preservando distância do tronco.
+      // Ao olhar para baixo, avança um pouco para evitar atravessar o corpo.
+      const forwardOffset = 0.06 + downRatio * 0.36 - upRatio * 0.02;
 
       this._eyePos.set(
         targetPosition.x + forwardX * forwardOffset,
