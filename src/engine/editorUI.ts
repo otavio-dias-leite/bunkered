@@ -665,6 +665,71 @@ export function createEngineEditorUI(
       nodeSec.appendChild(delBtn);
     }
 
+    if (selectedNode instanceof Character) {
+      const mindSec = section('Mente');
+      const mindSelect = document.createElement('select');
+      mindSelect.style.cssText = 'width:100%;background:#0e1219;color:#f8fafc;border:1px solid #354054;border-radius:5px;padding:6px;';
+      const mindOptions: Array<[string, string]> = [
+        ['none', 'Nenhuma'],
+        ['player', 'Jogador'],
+        ['police', 'Policial'],
+        ['civilian', 'Civil'],
+        ['spider_bot', 'Vigilante / Patrulha'],
+        ['custom_blocks', 'Personalizada (Scripts)'],
+      ];
+      for (const [value, label] of mindOptions) {
+        const option = document.createElement('option');
+        option.value = value;
+        option.textContent = label;
+        mindSelect.appendChild(option);
+      }
+      mindSelect.value = selectedNode.aiMode;
+      mindSelect.onchange = () => {
+        selectedNode.aiMode = mindSelect.value as AIMode;
+        renderTree();
+      };
+      mindSec.appendChild(mindSelect);
+
+      const bodySec = section('Corpo');
+      const bodyInfo = document.createElement('div');
+      bodyInfo.style.cssText = 'font-size:11px;color:#cbd5e1;';
+      bodyInfo.textContent = selectedNode instanceof Person
+        ? 'Corpo humano: Cabeça, Braços, Pernas e acessórios. As partes podem ser selecionadas separadamente na hierarquia.'
+        : 'Corpo modular: selecione as partes do robô individualmente na hierarquia.';
+      bodySec.appendChild(bodyInfo);
+
+      const skinSec = section('Skin');
+      const skinSelect = document.createElement('select');
+      skinSelect.style.cssText = 'width:100%;background:#0e1219;color:#f8fafc;border:1px solid #354054;border-radius:5px;padding:6px;';
+      const skinOptions: Array<[string, string]> = selectedNode instanceof Person
+        ? [['#ffffff', 'Padrão'], ['#8b5a3c', 'Homem negro'], ['#e8c39e', 'Homem branco'], ['#bd875f', 'Homem pardo']]
+        : [['#ffffff', 'Padrão'], ['#b52b32', 'Bot vermelho'], ['#2878c7', 'Bot azul'], ['#303642', 'Bot preto']];
+      for (const [value, label] of skinOptions) {
+        const option = document.createElement('option');
+        option.value = value;
+        option.textContent = label;
+        skinSelect.appendChild(option);
+      }
+      skinSelect.value = selectedNode instanceof Person && selectedNode.skinPreset.startsWith('#')
+        ? selectedNode.skinPreset : '#ffffff';
+      skinSelect.onchange = () => {
+        if (selectedNode instanceof Person) {
+          selectedNode.setSkinColor(skinSelect.value);
+        } else {
+          selectedNode.skinPreset = skinSelect.value;
+          selectedNode.root.traverse((part) => {
+            if (part instanceof THREE.Mesh) {
+              const materials = Array.isArray(part.material) ? part.material : [part.material];
+              for (const material of materials) {
+                if ('color' in material && material.color instanceof THREE.Color) material.color.set(skinSelect.value);
+              }
+            }
+          });
+        }
+      };
+      skinSec.appendChild(skinSelect);
+    }
+
     // Transform
     const trSec = section(t('propTransform'));
     const addVec3 = (label: string, getV: () => [number, number, number], setAxis: (i: 0 | 1 | 2, v: number) => void, step = 0.2) => {
