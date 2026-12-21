@@ -745,7 +745,7 @@ document.body.appendChild(engineEditor.root);
 onLanguageChange(() => {
   syncHudOptionsLabels(getGraphicsSettings());
   if (appMode === 'play') {
-    btnMenu.textContent = launchedFromEditor ? 'ENGINE [ESC]' : t('hudMenu');
+    btnMenu.textContent = launchedFromEditor ? 'ENGINE' : t('hudMenu');
   }
 });
 
@@ -1878,7 +1878,7 @@ function gameLoop(now: number): void {
   if (isPlaying) {
     const canSwitch = getSwitchablePersons(activePlayer).length > 0;
     btnSwitchCharacter.disabled = !canSwitch;
-    btnSwitchCharacter.textContent = canSwitch ? 'TROCAR PERSONAGEM [TAB]' : 'SEM PARCEIRO';
+    btnSwitchCharacter.textContent = canSwitch ? 'TROCAR PERSONAGEM' : 'SEM PARCEIRO';
   }
   if (!isPlaying && appMode !== 'editor') {
     cameraController.yaw = Math.sin(elapsed * 0.25) * 0.45;
