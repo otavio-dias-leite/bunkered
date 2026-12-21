@@ -192,8 +192,6 @@ function collectHierarchy(node: GameObject, out: GameObject[] = []): GameObject[
   return out;
 }
 
-const engineNodes: GameObject[] = collectHierarchy(worldObj);
-
 const engineNodes: GameObject[] = [worldObj];
 
 // Helper: retorna o Personagem controlado atualmente pelo jogador (IA === 'player')
@@ -563,6 +561,23 @@ const engineEditor = createEngineEditorUI(engineNodes, {
   },
   onSpawnNode: (tpl: SpawnableNodeTemplate) => {
     const idx = customNodeSeq++;
+    if (tpl.startsWith('block_')) {
+      const blockKind = tpl.slice('block_'.length);
+      const blockColors: Record<string, string> = {
+        grass: '#6e9f45', dirt: '#8b5a36', stone: '#858b93', sand: '#d6bd78',
+        snow: '#e7f2ff', wood: '#8a5835', metal: '#697887',
+      };
+      const material = new THREE.MeshStandardMaterial({ color: blockColors[blockKind] ?? '#8b929c', roughness: 0.88 });
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, 0.6), material);
+      mesh.position.set((Math.random() - 0.5) * 3, 0.3, (Math.random() - 0.5) * 3);
+      mesh.castShadow = true; mesh.receiveShadow = true;
+      scene.add(mesh);
+      const blockNode = new PropObject(`block_${idx}`, `Bloco_${blockKind}_${idx}`, 'Prop3D', mesh, 1, true);
+      blockNode.onColorChange = (hex) => material.color.set(hex);
+      worldObj.addChild(blockNode);
+      engineNodes.push(...collectHierarchy(blockNode));
+      return blockNode;
+    }
     if (tpl.startsWith('terrain_')) {
       const style = tpl.slice('terrain_'.length) as 'grass' | 'sand' | 'snow' | 'stone';
       world.setTerrainStyle(style);
