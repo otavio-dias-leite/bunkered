@@ -261,9 +261,7 @@ export function createProjectManagerUI(callbacks: ProjectManagerCallbacks): {
   const btnEdit = makeToolBtn('#2d6da3', '#478cbf');
   const btnRun = makeToolBtn('#1f6f43', '#2ea05f');
   const btnRemove = makeToolBtn('#3b2226', '#7f353d');
-  const hintBox = document.createElement('div');
-  hintBox.style.cssText = 'margin-top:auto;font-size:11px;color:#7d8ea6;line-height:1.45;background:#161a23;border:1px solid #283040;border-radius:5px;padding:10px;';
-  sideActions.append(btnEdit, btnRun, btnRemove, hintBox);
+  sideActions.append(btnEdit, btnRun, btnRemove);
 
   split.append(listPanel, sideActions);
   body.append(toolbar, split);
@@ -619,7 +617,6 @@ export function createProjectManagerUI(callbacks: ProjectManagerCallbacks): {
     btnEdit.textContent = t('pmEdit');
     btnRun.textContent = t('pmRun');
     btnRemove.textContent = t('pmRemove');
-    hintBox.textContent = t('pmOpenHint');
 
     modalTitle.textContent = t('pmModalCreateTitle');
     lblName.textContent = t('pmProjectName');
