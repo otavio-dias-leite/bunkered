@@ -38,9 +38,8 @@
           <div class="hud-actions">
             <div id="fps-badge" class="online-badge">60 FPS</div>
             <div id="online-badge" class="online-badge">MODO LOCAL</div>
-            <button id="btn-jacket" class="hud-btn" type="button">JAQUETA: ON [J]</button>
-            <button id="btn-hat" class="hud-btn" type="button">CHAPÉU: OFF [H]</button>
             <button id="btn-camera" class="hud-btn" type="button">CÂMERA: 3ª PESSOA [V]</button>
+            <button id="btn-inventory" class="hud-btn" type="button">INVENTÁRIO [E]</button>
             <button id="btn-switch-character" class="hud-btn" type="button">TROCAR PERSONAGEM [TAB]</button>
             <button id="btn-options" class="hud-btn" type="button">OPÇÕES [O]</button>
             <button id="btn-menu" class="hud-btn" type="button">MENU [ESC]</button>
@@ -85,12 +84,28 @@
           </div>
         </div>
 
-        <div class="hud-bottom">
-          <div id="weapon-bar" class="weapon-bar">
-            <button class="weapon-slot" data-weapon="pistol" type="button">[1] PISTOLA</button>
-            <button class="weapon-slot active" data-weapon="emp_carbine" type="button">[2] CARABINA EMP</button>
-            <button class="weapon-slot" data-weapon="pulse_shotgun" type="button">[3] ESCOPETA</button>
-            <button class="weapon-slot" data-weapon="none" type="button">[4] SOCO</button>
+        <div id="inventory-modal" class="inventory-modal hidden" aria-hidden="true">
+          <div class="inventory-panel" role="dialog" aria-modal="true" aria-labelledby="inventory-title">
+            <div class="inventory-header">
+              <h2 id="inventory-title">INVENTÁRIO</h2>
+              <button id="btn-inventory-close" class="inventory-close" type="button" aria-label="Fechar inventário">×</button>
+            </div>
+            <div class="inventory-content">
+              <section class="inventory-equipment">
+                <div class="inventory-section-title">EQUIPAMENTO</div>
+                <button id="inventory-jacket" class="inventory-equipment-slot" type="button">
+                  <span>PEITORAL</span><strong>Jaqueta</strong><small id="inventory-jacket-state">EQUIPADA</small>
+                </button>
+                <button id="inventory-hat" class="inventory-equipment-slot" type="button">
+                  <span>CABEÇA</span><strong>Chapéu</strong><small id="inventory-hat-state">GUARDADO</small>
+                </button>
+              </section>
+              <section class="inventory-items">
+                <div class="inventory-section-title">ITENS</div>
+                <div id="inventory-grid" class="inventory-grid"></div>
+              </section>
+            </div>
+            <div class="inventory-footer">Selecione um item para equipar.</div>
           </div>
         </div>
       </div>
