@@ -6,6 +6,7 @@ export interface WorldHandles {
   update: (time: number, cameraPos: THREE.Vector3) => void;
   removeGroundBlockAt: (worldX: number, worldZ: number) => boolean;
   hasGroundAt: (worldX: number, worldZ: number) => boolean;
+  getGroundHeightAt: (worldX: number, worldZ: number) => number;
 }
 
 function createStylizedSkyDome(sunDir: THREE.Vector3): THREE.Mesh {
@@ -127,44 +128,65 @@ export function createWorld(scene: THREE.Scene): WorldHandles {
   scene.add(sun);
   scene.add(sun.target);
 
-  // Chão baseado em quadrados 1x1x1 (BLOCK = 0.54m) com 45 camadas de profundidade
+  // Mundo em Chunks (8x8) com 4 camadas: Fundação (inquebrável), Pedra, Terra e Grama
   const BLOCK = 0.54;
-  const GRID_HALF = 14;
-  const GRID_SPAN = GRID_HALF * 2 + 1;
-  const DEPTH_LAYERS = 45;
+  const CHUNK_SIZE = 8;
+  const CHUNK_RADIUS = 2; // 5x5 chunks = 40x40 blocos
+  const GRID_HALF = CHUNK_RADIUS * CHUNK_SIZE + CHUNK_SIZE / 2;
   const groundBlockGeo = new THREE.BoxGeometry(BLOCK, BLOCK, BLOCK);
-  const groundBlockMat = new THREE.MeshStandardMaterial({
-    map: loadArtTexture('/textures/grass_ground.png', { repeatX: 1, repeatY: 1 }),
-    roughness: 0.9,
-    metalness: 0.0,
+
+  const layerMats = [
+    new THREE.MeshStandardMaterial({ map: loadArtTexture('/textures/block_foundation.jpg', { repeatX: 1, repeatY: 1 }), roughness: 0.95 }),
+    new THREE.MeshStandardMaterial({ map: loadArtTexture('/textures/block_stone.jpg', { repeatX: 1, repeatY: 1 }), roughness: 0.9 }),
+    new THREE.MeshStandardMaterial({ map: loadArtTexture('/textures/block_dirt.jpg', { repeatX: 1, repeatY: 1 }), roughness: 0.92 }),
+    new THREE.MeshStandardMaterial({ map: loadArtTexture('/textures/block_grass.jpg', { repeatX: 1, repeatY: 1 }), roughness: 0.88 }),
+  ];
+
+  const maxPerLayer = (GRID_HALF * 2 + 1) * (GRID_HALF * 2 + 1);
+  const layerInsts = layerMats.map((m) => {
+    const inst = new THREE.InstancedMesh(groundBlockGeo, m, maxPerLayer);
+    inst.receiveShadow = true;
+    inst.castShadow = true;
+    scene.add(inst);
+    return inst;
   });
-  const groundInst = new THREE.InstancedMesh(
-    groundBlockGeo,
-    groundBlockMat,
-    GRID_SPAN * GRID_SPAN * DEPTH_LAYERS,
-  );
-  groundInst.receiveShadow = true;
+  const groundInst = layerInsts[3];
   const groundDummy = new THREE.Object3D();
   const groundRemoved = new Set<string>();
-  const groundIndexMap = new Map<string, number>();
+  const blockMap = new Map<string, { layer: number; idx: number }>();
+  const layerCounts = [0, 0, 0, 0];
 
-  let gIdx = 0;
-  for (let layer = 0; layer < DEPTH_LAYERS; layer++) {
-    const y = -BLOCK * (layer + 0.5);
-    for (let gx = -GRID_HALF; gx <= GRID_HALF; gx++) {
-      for (let gz = -GRID_HALF; gz <= GRID_HALF; gz++) {
-        groundDummy.position.set(gx * BLOCK, y, gz * BLOCK);
-        groundDummy.rotation.set(0, 0, 0);
-        groundDummy.scale.set(1, 1, 1);
-        groundDummy.updateMatrix();
-        groundInst.setMatrixAt(gIdx, groundDummy.matrix);
-        groundIndexMap.set(`${gx},${layer},${gz}`, gIdx);
-        gIdx++;
+  const terrainHeight = (gx: number, gz: number): number => {
+    if (Math.abs(gx) < 6 && Math.abs(gz) < 6) return 0; // Área de spawn plana
+    const h = Math.sin(gx * 0.22) * Math.cos(gz * 0.22) + Math.sin((gx + gz) * 0.14) * 0.6;
+    return h > 0.65 ? 1 : h < -0.75 ? -1 : 0;
+  };
+
+  for (let cx = -CHUNK_RADIUS; cx <= CHUNK_RADIUS; cx++) {
+    for (let cz = -CHUNK_RADIUS; cz <= CHUNK_RADIUS; cz++) {
+      for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+        for (let lz = 0; lz < CHUNK_SIZE; lz++) {
+          const gx = cx * CHUNK_SIZE + lx - CHUNK_SIZE / 2;
+          const gz = cz * CHUNK_SIZE + lz - CHUNK_SIZE / 2;
+          const hOff = terrainHeight(gx, gz);
+          for (let layer = 0; layer < 4; layer++) {
+            const gy = layer - 3 + hOff; // topo padrão em y = 0 (layer 3)
+            const idx = layerCounts[layer]++;
+            groundDummy.position.set(gx * BLOCK, (gy - 0.5) * BLOCK, gz * BLOCK);
+            groundDummy.rotation.set(0, 0, 0);
+            groundDummy.scale.set(1, 1, 1);
+            groundDummy.updateMatrix();
+            layerInsts[layer].setMatrixAt(idx, groundDummy.matrix);
+            blockMap.set(`${gx},${layer},${gz}`, { layer, idx });
+          }
+        }
       }
     }
   }
-  groundInst.instanceMatrix.needsUpdate = true;
-  scene.add(groundInst);
+  layerInsts.forEach((inst, l) => {
+    inst.count = layerCounts[l];
+    inst.instanceMatrix.needsUpdate = true;
+  });
 
   // Nuvens suaves no céu
   const clouds: Array<{ mesh: THREE.Group; baseX: number; speed: number }> = [];
@@ -202,23 +224,38 @@ export function createWorld(scene: THREE.Scene): WorldHandles {
     removeGroundBlockAt(worldX: number, worldZ: number): boolean {
       const gx = Math.round(worldX / BLOCK);
       const gz = Math.round(worldZ / BLOCK);
-      const key = `${gx},0,${gz}`;
-      if (groundRemoved.has(key)) return false;
-      const idx = groundIndexMap.get(key);
-      if (idx === undefined) return false;
-      groundRemoved.add(key);
-      groundDummy.position.set(gx * BLOCK, -999, gz * BLOCK);
-      groundDummy.scale.set(0, 0, 0);
-      groundDummy.updateMatrix();
-      groundInst.setMatrixAt(idx, groundDummy.matrix);
-      groundInst.instanceMatrix.needsUpdate = true;
-      return true;
+      // Quebra da camada mais alta (3=Grama -> 2=Terra -> 1=Pedra); camada 0 (Fundação) é inquebrável!
+      for (let layer = 3; layer >= 1; layer--) {
+        const key = `${gx},${layer},${gz}`;
+        if (groundRemoved.has(key)) continue;
+        const entry = blockMap.get(key);
+        if (!entry) continue;
+        groundRemoved.add(key);
+        groundDummy.position.set(gx * BLOCK, -999, gz * BLOCK);
+        groundDummy.scale.set(0, 0, 0);
+        groundDummy.updateMatrix();
+        layerInsts[entry.layer].setMatrixAt(entry.idx, groundDummy.matrix);
+        layerInsts[entry.layer].instanceMatrix.needsUpdate = true;
+        return true;
+      }
+      return false;
     },
     hasGroundAt(worldX: number, worldZ: number): boolean {
       const gx = Math.round(worldX / BLOCK);
       const gz = Math.round(worldZ / BLOCK);
-      const key = `${gx},0,${gz}`;
-      return groundIndexMap.has(key) && !groundRemoved.has(key);
+      return blockMap.has(`${gx},0,${gz}`);
+    },
+    getGroundHeightAt(worldX: number, worldZ: number): number {
+      const gx = Math.round(worldX / BLOCK);
+      const gz = Math.round(worldZ / BLOCK);
+      const hOff = terrainHeight(gx, gz);
+      for (let layer = 3; layer >= 0; layer--) {
+        if (layer > 0 && groundRemoved.has(`${gx},${layer},${gz}`)) continue;
+        if (blockMap.has(`${gx},${layer},${gz}`)) {
+          return (layer - 3 + hOff) * BLOCK;
+        }
+      }
+      return -12;
     },
   };
 }

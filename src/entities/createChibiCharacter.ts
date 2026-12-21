@@ -9,6 +9,8 @@ import {
 import { createWeaponMesh, type WeaponId, type WeaponModel } from './weapons';
 import { applyPlanetCurvature } from '../world/planetCurvature';
 
+export type FaceExpression = 'normal' | 'happy' | 'angry' | 'surprised' | 'wink';
+
 export interface ChibiCharacter {
   root: THREE.Group;
   leftArm: THREE.Group;
@@ -23,6 +25,8 @@ export interface ChibiCharacter {
   setJacketEquipped: (equipped: boolean) => void;
   setHairEquipped: (equipped: boolean) => void;
   setHatEquipped: (equipped: boolean) => void;
+  setExpression: (expr: FaceExpression) => void;
+  setEyeColor: (hex: string) => void;
   setAiming: (aiming: boolean) => void;
   setAimPitch: (pitch: number) => void;
   setLookTwist: (twistYaw: number) => void;
@@ -104,17 +108,23 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
   const headGroup = new THREE.Group();
   headGroup.position.y = HEAD_BASE_Y - 0.54;
 
-  const headCube = new THREE.Mesh(
-    createMappedRoundedBox(0.54, 0.54, 0.54, 0.065, ATLAS_SIZE, ATLAS_SIZE, {
-      pz: cell(0, 0),
-      px: cell(1, 0),
-      nx: cell(2, 0),
-      nz: cell(3, 0),
-      py: cell(4, 0),
-      ny: cell(5, 0),
-    }),
-    mat,
-  );
+  const faceExprMat = new THREE.MeshStandardMaterial({
+    map: loadArtTexture('/textures/expr_normal.png'),
+    roughness: 0.72,
+    metalness: 0.05,
+  });
+  applyPlanetCurvature(faceExprMat);
+
+  const headGeo = createMappedRoundedBox(0.54, 0.54, 0.54, 0.065, ATLAS_SIZE, ATLAS_SIZE, {
+    pz: { x: 0, y: 0, w: ATLAS_SIZE, h: ATLAS_SIZE },
+    px: cell(1, 0),
+    nx: cell(2, 0),
+    nz: cell(3, 0),
+    py: cell(4, 0),
+    ny: cell(5, 0),
+  });
+  // Slot de material estilo Blender: face +Z (4) usa textura de expressão separada; demais faces usam a skin
+  const headCube = new THREE.Mesh(headGeo, [mat, mat, mat, mat, faceExprMat, mat]);
   addSmoothCartoonOutline(headCube, 0.021);
   headGroup.add(headCube);
 
@@ -592,6 +602,15 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
     hairGroup.visible = !equipped;
   };
 
+  const setExpression = (expr: FaceExpression): void => {
+    faceExprMat.map = loadArtTexture(`/textures/expr_${expr}.png`);
+    faceExprMat.needsUpdate = true;
+  };
+
+  const setEyeColor = (hex: string): void => {
+    faceExprMat.color.set(hex === '#11131a' ? '#ffffff' : hex);
+  };
+
   const triggerRecoil = (amount: number): void => {
     recoilOffset = Math.min(0.65, recoilOffset + amount * 2.2);
     fireVariant = Math.floor(Math.random() * 10);
@@ -825,6 +844,8 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
     setJacketEquipped,
     setHairEquipped,
     setHatEquipped,
+    setExpression,
+    setEyeColor,
     setAiming,
     setAimPitch,
     setLookTwist,

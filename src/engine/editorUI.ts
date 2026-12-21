@@ -11,6 +11,8 @@ import {
   type ParamSpec,
 } from './blockProgramming';
 import { Character, GameObject, Person, type AIMode, type WeaponSlotId } from '../core/GameObjects';
+import type { FaceExpression } from '../entities/createChibiCharacter';
+import { importModelFile } from './modelImporter';
 import type { EngineProject } from './projectManager';
 import type { GizmoTool } from './viewportControls';
 
@@ -25,6 +27,7 @@ export interface EngineEditorCallbacks {
   onSelectNode: (node: GameObject) => void;
   onToolChange: (tool: GizmoTool, snap: boolean) => void;
   onSpawnNode: (template: SpawnableNodeTemplate) => GameObject | null;
+  onImportModel?: (name: string, root: THREE.Group) => GameObject;
   onDeleteNode: (node: GameObject) => void;
   onAssignPlayerAI?: (charNode: Character) => void;
 }
@@ -131,7 +134,32 @@ export function createEngineEditorUI(
   const btnScaleTool = makeBtn();
   const btnSnapTool = makeBtn();
   const btnAddNode = makeBtn('#2d6da3', '#478cbf');
-  toolBtnsRow.append(btnSelectTool, btnMoveTool, btnRotateTool, btnScaleTool, btnSnapTool, btnAddNode);
+  const btnImportModel = makeBtn('#1f6f43', '#2ea05f');
+  btnImportModel.textContent = 'Importar (.bbmodel/.obj/.fbx)';
+  const modelFileInput = document.createElement('input');
+  modelFileInput.type = 'file';
+  modelFileInput.accept = '.bbmodel,.obj,.fbx';
+  modelFileInput.style.display = 'none';
+  root.appendChild(modelFileInput);
+  btnImportModel.onclick = () => modelFileInput.click();
+  modelFileInput.onchange = async () => {
+    const file = modelFileInput.files?.[0];
+    if (!file || !callbacks.onImportModel) return;
+    try {
+      const { name, root: modelRoot } = await importModelFile(file);
+      const node = callbacks.onImportModel(name, modelRoot);
+      selectedNode = node;
+      renderTree();
+      refreshInspector();
+      renderBlocks();
+      callbacks.onSelectNode(node);
+      logOutput(`Modelo importado: ${name}`);
+    } catch (err) {
+      logOutput(err instanceof Error ? err.message : 'Erro ao importar modelo');
+    }
+    modelFileInput.value = '';
+  };
+  toolBtnsRow.append(btnSelectTool, btnMoveTool, btnRotateTool, btnScaleTool, btnSnapTool, btnAddNode, btnImportModel);
 
   const flyHintEl = document.createElement('span');
   flyHintEl.style.cssText = 'font-size:11px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
@@ -744,6 +772,30 @@ export function createEngineEditorUI(
         wSel.onchange = () => person.setWeapon(wSel.value as WeaponSlotId);
         wRow.append(document.createTextNode(t('propWeapon')), wSel);
         entSec.appendChild(wRow);
+
+        const expRow = document.createElement('div');
+        expRow.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;';
+        const expSel = document.createElement('select');
+        expSel.style.cssText = 'background:#0e1219;color:#fff;border:1px solid #354054;border-radius:3px;padding:3px 5px;font-size:11px;';
+        (['normal', 'happy', 'angry', 'surprised', 'wink'] as FaceExpression[]).forEach((ex) => {
+          const o = document.createElement('option');
+          o.value = ex;
+          o.textContent = ex;
+          expSel.appendChild(o);
+        });
+        expSel.value = person.expression;
+        expSel.onchange = () => person.setExpression(expSel.value as FaceExpression);
+        expRow.append(document.createTextNode('Expressão'), expSel);
+        entSec.appendChild(expRow);
+
+        const eyeRow = document.createElement('div');
+        eyeRow.style.cssText = 'display:flex;align-items:center;justify-content:space-between;font-size:11px;';
+        const eyeInp = document.createElement('input');
+        eyeInp.type = 'color';
+        eyeInp.value = person.eyeColor;
+        eyeInp.oninput = () => person.setEyeColor(eyeInp.value);
+        eyeRow.append(document.createTextNode('Cor dos Olhos'), eyeInp);
+        entSec.appendChild(eyeRow);
       }
 
       if (selectedNode instanceof Character) {

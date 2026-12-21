@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createChibiCharacter, type ChibiCharacter } from '../entities/createChibiCharacter';
+import { createChibiCharacter, type ChibiCharacter, type FaceExpression } from '../entities/createChibiCharacter';
 import { createSpiderRobot, type SpiderRobot } from '../entities/createSpiderRobot';
 import type { WeaponId } from '../entities/weapons';
 import type { LogicBlock } from '../engine/blockProgramming';
@@ -275,6 +275,8 @@ export class Person extends Character {
   hasJacket: boolean;
   hasHat: boolean;
   weapon: WeaponSlotId;
+  expression: FaceExpression = 'normal';
+  eyeColor = '#11131a';
   stamina = 100;
   flinchTimer = 0;
   fireCooldown = 0;
@@ -344,6 +346,16 @@ export class Person extends Character {
   setWeapon(id: WeaponSlotId): void {
     this.weapon = id;
     this.rig.setWeapon(id);
+  }
+
+  setExpression(expr: FaceExpression): void {
+    this.expression = expr;
+    this.rig.setExpression(expr);
+  }
+
+  setEyeColor(hex: string): void {
+    this.eyeColor = hex;
+    this.rig.setEyeColor(hex);
   }
 }
 

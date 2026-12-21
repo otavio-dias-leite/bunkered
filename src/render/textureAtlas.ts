@@ -30,6 +30,9 @@ export function loadArtTexture(
   tex.generateMipmaps = true;
   tex.anisotropy = options?.maxAnisotropy ?? 16;
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
 
   if (options?.repeatX || options?.repeatY) {
     tex.wrapS = THREE.RepeatWrapping;

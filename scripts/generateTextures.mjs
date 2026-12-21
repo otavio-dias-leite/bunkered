@@ -297,17 +297,11 @@ function generateCharacterAtlas(filename, isNpc) {
     c.capsule(ox + 18, oy + 46, ox + 48, oy + 53, 4.2, '#1a110e');
     c.capsule(ox + 110, oy + 46, ox + 80, oy + 53, 4.2, '#1a110e');
 
-    // Olhos expressivos da referência (parte escura externa + barra branca interna nítida)
-    for (const [ex, whiteOnRight] of [
-      [34, true],
-      [94, false],
-    ]) {
-      c.roundRect(ox + ex - 13, oy + 56, 26, 33, 6, '#231b26', '#120e14', '#100c12', 1.6);
-      const wx = whiteOnRight ? ox + ex + 3 : ox + ex - 11;
-      c.roundRect(wx, oy + 58, 8, 29, 2.5, '#ffffff', '#dce4ed');
-      const ix = whiteOnRight ? ox + ex - 9 : ox + ex + 1;
-      c.roundRect(ix, oy + 61, 10, 22, 3, '#3b2c40', '#140f17');
-      c.circle(ix + 3.5, oy + 65, 2.8, '#ffffff', '#e6f7ff');
+    // Olhos brancos com íris preta nítida e brilho especular
+    for (const [ex] of [[34], [94]]) {
+      c.roundRect(ox + ex - 13, oy + 56, 26, 33, 7, '#ffffff', '#e6edf5', '#120e14', 2.0);
+      c.roundRect(ox + ex - 6, oy + 61, 12, 22, 5, '#181a22', '#06070a');
+      c.circle(ox + ex - 2, oy + 66, 2.8, '#ffffff', '#e6f7ff');
     }
 
     // Boca discreta horizontal

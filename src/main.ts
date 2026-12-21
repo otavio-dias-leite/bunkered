@@ -398,6 +398,16 @@ const engineEditor = createEngineEditorUI(engineNodes, {
     }
     targetChar.aiMode = 'player';
   },
+  onImportModel: (name, modelRoot) => {
+    const idx = customNodeSeq++;
+    modelRoot.position.set(0, 0, 0);
+    scene.add(modelRoot);
+    const node = new PropObject(`import_${idx}`, name, 'Prop3D', modelRoot, 2, true);
+    node.blocks = [createBlock('on_ready')];
+    worldObj.addChild(node);
+    engineNodes.push(node);
+    return node;
+  },
   onSpawnNode: (tpl: SpawnableNodeTemplate) => {
     const idx = customNodeSeq++;
     if (tpl === 'box' || tpl === 'sphere' || tpl === 'cylinder') {
@@ -1168,11 +1178,8 @@ function updatePersonEntity(
       0.16,
     );
 
-    const groundFloorY = world.hasGroundAt(person.root.position.x, person.root.position.z)
-      ? supportY
-      : supportY > 0
-        ? supportY
-        : -12;
+    const terrainY = world.getGroundHeightAt(person.root.position.x, person.root.position.z);
+    const groundFloorY = Math.max(terrainY, supportY);
 
     if (attachedCollider) {
       person.root.position.x = attachedCollider.position.x + attachOffsetX;
