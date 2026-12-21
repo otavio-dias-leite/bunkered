@@ -394,7 +394,7 @@ export function createEngineEditorUI(
         refreshInspector();
         renderBlocks();
         callbacks.onSelectNode(created);
-        logOutput(`+ Objeto criado: ${created.name} (${created.getClassChain()})`);
+        logOutput(`Objeto criado: ${created.name}`);
       }
     };
     addNodeList.appendChild(b);
