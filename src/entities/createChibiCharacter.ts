@@ -735,7 +735,7 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
       // Ao olhar para cima, mantém a elevação adicional já existente.
       rightArm.position.set(
         -0.30,
-        0.59 + upRatio * 0.34,
+        0.73 + upRatio * 0.28,
         0.16 + upRatio * 0.24,
       );
     } else {
