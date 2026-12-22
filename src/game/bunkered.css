@@ -1,0 +1,19 @@
+#bunkered { position: fixed; inset: 0; z-index: 60; overflow: auto; background: rgba(13, 16, 19, 0.82); color: #f1f5f9; font-family: Oxanium, system-ui, sans-serif; text-align: center; }
+#bunkered[hidden], #bunkered section[hidden], #bunkered-panel[hidden], #bunkered-back[hidden] { display: none; }
+#bunkered section { max-width: 900px; margin: 0 auto; padding: 28px 16px; }
+#bunkered h1 { font-size: clamp(44px, 12vw, 96px); margin: 4vh 0 0; letter-spacing: 4px; }
+#bunkered button, #bunkered-panel button, #bunkered-back { font: inherit; color: inherit; background: #1c2029; border: 2px solid #3b4456; border-radius: 10px; padding: 10px 14px; cursor: pointer; }
+#bunkered button.sel, #bunkered-panel button.sel { border-color: #42d9e8; background: #17404a; }
+#bunkered small { display: block; margin-top: 4px; color: #a9b6c9; }
+.bk-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 20px 0; }
+#bunkered .bk-main { font-size: 24px; padding: 16px 40px; border-color: #42d9e8; margin: 6px; }
+#bunkered .bk-alt { margin: 6px; }
+#bunkered-panel { position: fixed; z-index: 45; left: 12px; top: 120px; display: flex; flex-direction: column; gap: 6px; width: 210px; max-height: calc(100vh - 140px); overflow: auto; color: #f1f5f9; font: 13px Oxanium, system-ui, sans-serif; }
+#bunkered-panel ul { margin: 4px 0; padding: 8px 8px 8px 12px; list-style: none; background: rgba(13, 16, 19, 0.7); border-radius: 8px; }
+#bunkered-back { position: fixed; z-index: 55; right: 12px; bottom: 12px; color: #f1f5f9; }
+body.bunkered-play :is(#btn-inventory, #btn-switch-character, #online-badge, #crosshair, #tbtn-fire, #tbtn-aim) { display: none !important; }
+@media (max-width: 700px) {
+  body.bunkered-play :is(.hud-top, .hud-actions) { flex-wrap: wrap; justify-content: flex-start; }
+  body.bunkered-play #fps-badge { display: none; }
+  #bunkered-panel { top: 230px; width: 140px; font-size: 11px; max-height: 40vh; }
+}

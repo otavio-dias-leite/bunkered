@@ -1,4 +1,7 @@
 import './style.css';
+import { NPCS } from './game/bunkeredData';
+import { createBunkeredUI, type BunkerConfig } from './game/bunkeredUI';
+import { buildBunkerRooms, createLabel } from './game/bunkeredWorld';
 import * as THREE from 'three';
 import { CameraController } from './camera/cameraController';
 import { HDGameRenderer } from './engine/pixelRenderer';
@@ -262,6 +265,11 @@ function moveAICharacter(person: Person, dx: number, dz: number, speed: number, 
 }
 
 function getSwitchablePersons(active: Person): Person[] {
+  if (bunker) {
+    // Rodízio: começa no membro seguinte ao ativo
+    const i = bunker.crew.indexOf(active);
+    return [...bunker.crew.slice(i + 1), ...bunker.crew.slice(0, i)];
+  }
   return engineNodes.filter(
     (node): node is Person => node instanceof Person && node !== active && node.root.visible &&
       (node === playerNode || node.aiMode === 'companion' || node.aiMode === 'civilian'),
@@ -278,17 +286,18 @@ function syncCharacterHud(person: Person): void {
   staminaFill.style.width = `${stNow}%`; staminaText.textContent = String(stNow);
 }
 
-function switchControlledPerson(): void {
+function switchControlledPerson(target?: Person): void {
   if (!isPlaying) return;
   const current = getControlledPerson();
   const activeSpider = getControlledSpiderBot();
-  const next = getSwitchablePersons(current)[0];
+  const next = target ?? getSwitchablePersons(current)[0];
   if (!next) return;
   if (activeSpider) activeSpider.aiMode = 'spider_bot';
-  current.aiMode = 'companion';
+  // No bunker cada um fica onde está e ninguém ganha arma
+  current.aiMode = bunker ? 'civilian' : 'companion';
   current.rig.setAiming(false);
   current.rig.setBodyVisible(true);
-  if (!current.hasEquippedWeapon()) current.setWeapon('emp_carbine');
+  if (!bunker && !current.hasEquippedWeapon()) current.setWeapon('emp_carbine');
   next.aiMode = 'player';
   attachCameraToPerson(next);
   next.rig.setAiming(false);
@@ -299,6 +308,7 @@ function switchControlledPerson(): void {
   isAiming = false; isFiring = false;
   crosshair.classList.remove('aiming');
   syncCharacterHud(next);
+  if (bunker) bunkeredUI.renderPanel(next.id.slice('bk_'.length));
   btnSwitchCharacter.textContent = `TROCAR: ${next.name.toUpperCase()}`;
   if (document.pointerLockElement !== canvas) canvas.requestPointerLock?.();
 }
@@ -510,6 +520,12 @@ function exitPlayMode(): void {
   }
   if (document.pointerLockElement === canvas) {
     document.exitPointerLock();
+  }
+  if (bunker) {
+    stopBunker();
+    appMode = 'project_manager';
+    bunkeredUI.show();
+    return;
   }
   if (launchedFromEditor && currentProject) {
     appMode = 'editor';
@@ -748,6 +764,91 @@ onLanguageChange(() => {
     btnMenu.textContent = launchedFromEditor ? 'ENGINE' : t('hudMenu');
   }
 });
+
+// --- Bunkered: jogo montado sobre a engine ---
+let bunker: { crew: Person[]; group: THREE.Group; colliders: ColliderBody[] } | null = null;
+
+function startBunker(config: BunkerConfig): void {
+  stopBunker();
+  // A cena da engine começa sem terreno: o bunker precisa de chão
+  world.setTerrainStyle('grass');
+  world.setTerrainEnabled(true);
+  const groundAt = (x: number, z: number) => Math.max(0, world.getGroundHeightAt(x, z));
+  const { group, colliders } = buildBunkerRooms(config.rooms, groundAt);
+  scene.add(group);
+
+  const crew = config.crew.flatMap((id, index) => {
+    const npc = NPCS.find((n) => n.id === id);
+    if (!npc) return [];
+    const person = new Person(`bk_${id}`, npc.nome, 'Person', npc.visual, 'civilian', 'none');
+    const x = (index - (config.crew.length - 1) / 2) * 1.8;
+    person.root.position.set(x, groundAt(x, 3), 3);
+    person.root.rotation.y = Math.PI;
+    person.homePos.copy(person.root.position);
+    const label = createLabel(`${npc.emoji} ${npc.nome}`);
+    label.position.y = 2.05;
+    person.root.add(label);
+    worldObj.addChild(person);
+    scene.add(person.root);
+    engineNodes.push(...collectHierarchy(person));
+    return [person];
+  });
+
+  bunker = { crew, group, colliders };
+  if (crew[0]) {
+    crew[0].aiMode = 'player';
+    crew[0].targetYaw = Math.PI;
+    attachCameraToPerson(crew[0]);
+    syncCharacterHud(crew[0]);
+  }
+  cameraController.yaw = 0;
+  cameraController.setMode('third_person');
+  cameraController.distance = 8.5;
+  cameraController.pitch = -0.32;
+  updateCameraButtonLabel();
+  keys.clear();
+  document.body.classList.add('bunkered-play');
+  bunkeredUI.renderPanel(config.crew[0]);
+  enterPlayMode(false);
+}
+
+function stopBunker(): void {
+  if (!bunker) return;
+  // A câmera é filha do personagem ativo: solta antes de remover a equipe
+  attachCameraToPerson(playerNode);
+  for (const person of bunker.crew) {
+    for (const node of collectHierarchy(person)) {
+      const index = engineNodes.indexOf(node);
+      if (index >= 0) engineNodes.splice(index, 1);
+    }
+    worldObj.removeChild(person);
+    scene.remove(person.root);
+  }
+  scene.remove(bunker.group);
+  world.setTerrainEnabled(engineNodes.some((node) => node.nodeType === 'Terrain3D'));
+  bunker = null;
+  keys.clear();
+  document.body.classList.remove('bunkered-play');
+}
+
+const bunkeredUI = createBunkeredUI({
+  onStart: startBunker,
+  onOpenEngine: () => projectManager.show(),
+  onSelectMember: (index) => {
+    const person = bunker?.crew[index];
+    if (person && person !== getControlledPerson()) switchControlledPerson(person);
+  },
+});
+bunkeredUI.back.addEventListener('click', () => {
+  if (appMode === 'editor') {
+    appMode = 'project_manager';
+    viewportControls.setVisible(false);
+    engineEditor.hide();
+  }
+  projectManager.hide();
+  bunkeredUI.show();
+});
+projectManager.hide();
 
 // --- Ações de Câmera, Acessórios, Armas & Ataque Unificado ---
 function updateCameraButtonLabel(): void {
@@ -1134,7 +1235,7 @@ function performPersonAttack(
 
 // --- Botões HUD ---
 btnCamera.addEventListener('click', toggleCameraMode);
-btnSwitchCharacter.addEventListener('click', switchControlledPerson);
+btnSwitchCharacter.addEventListener('click', () => switchControlledPerson());
 btnInventory.addEventListener('click', () => setInventoryOpen(inventoryModal.classList.contains('hidden')));
 btnInventoryClose.addEventListener('click', () => setInventoryOpen(false));
 inventoryModal.addEventListener('click', (event) => {
@@ -1626,6 +1727,7 @@ function updatePersonEntity(
         node.collider.isStatic,
       );
     }
+    if (bunker) _collidersScratch.push(...bunker.colliders);
     for (const peer of remotePeers.values()) {
       pushCollider(peer.character.root.position, 0.42, 3, peer.character.root, undefined, true);
     }
