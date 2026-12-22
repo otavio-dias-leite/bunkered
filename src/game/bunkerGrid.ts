@@ -21,15 +21,15 @@ export interface BunkerCell extends CellCoord {
   kind: CellKind;
 }
 
-export const GRID_MIN_X = -3;
-export const GRID_MAX_X = 3;
-export const GRID_MIN_Z = -2;
-export const GRID_MAX_Z = 2;
+export const GRID_MIN_X = -4;
+export const GRID_MAX_X = 4;
+export const GRID_MIN_Z = -3;
+export const GRID_MAX_Z = 3;
 export const MIN_LEVEL = -3;
 export const MAX_LEVEL = -1;
 
-export const CELL_SIZE = 4.6;
-export const FLOOR_HEIGHT = 3.2;
+export const CELL_SIZE = 8.0;
+export const FLOOR_HEIGHT = 4.2;
 
 /** Exterior bunker door sits at surface (0, 0, 0). Entry underground shaft is directly beneath at (0, -1, 0). */
 export const ENTRY_CELL = { gx: 0, level: -1, gz: 0 } as const;

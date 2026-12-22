@@ -16,6 +16,10 @@ import {
 } from './bunkerGrid';
 import { getRoomById, type BunkerBiome, type BunkerConfig } from './bunkeredData';
 
+const STAIR_HALF_RUN = Math.min(CELL_SIZE * 0.3, 2.45);
+const STAIR_HALF_WIDTH = 1.35;
+const ROOM_FURNITURE_SCALE = 1.28;
+
 export interface RoomWorkSpot {
   cell: BunkerCell;
   roomId: CellKind;
@@ -107,6 +111,7 @@ function makeConcreteTexture(): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
   tex.magFilter = THREE.NearestFilter;
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -131,7 +136,7 @@ function makeFloorTileTexture(): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(2, 2);
+  tex.repeat.set(4, 4);
   tex.magFilter = THREE.NearestFilter;
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -547,8 +552,8 @@ export function buildBunkerWorld(config: BunkerConfig): BunkerWorldHandle {
 
   const HALF = CELL_SIZE / 2;
   const WALL_T = 0.26;
-  const DOOR_W = 1.9;
-  const DOOR_H = 2.3;
+  const DOOR_W = 2.65;
+  const DOOR_H = 2.95;
   const SHAFT_HALF = 1.48;
   let activeLights = 0;
 
@@ -619,7 +624,7 @@ export function buildBunkerWorld(config: BunkerConfig): BunkerWorldHandle {
     ceilingMeshes.push({ level: cell.level, mesh: ceilingHolder });
 
     if (activeLights < 4) {
-      const pt = new THREE.PointLight('#dbeafe', 2.4, 11, 1.5);
+      const pt = new THREE.PointLight('#dbeafe', 2.8, 16, 1.5);
       pt.position.set(0, wallH - 0.5, 0);
       cellGroup.add(pt);
       activeLights++;
@@ -713,10 +718,10 @@ export function buildBunkerWorld(config: BunkerConfig): BunkerWorldHandle {
     if (roomInfo && cell.kind !== 'vazio') {
       const plateTex = makeWallSignTexture(roomInfo.nome, accentHex);
       const plate = new THREE.Mesh(
-        new THREE.PlaneGeometry(1.75, 0.42),
+        new THREE.PlaneGeometry(2.4, 0.56),
         new THREE.MeshBasicMaterial({ map: plateTex }),
       );
-      plate.position.set(0, FLOOR_HEIGHT - 0.56, -HALF + WALL_T + 0.03);
+      plate.position.set(0, FLOOR_HEIGHT - 0.72, -HALF + WALL_T + 0.03);
       cellGroup.add(plate);
     }
 
@@ -748,26 +753,31 @@ export function buildBunkerWorld(config: BunkerConfig): BunkerWorldHandle {
       }
       elevatorByCol.set(colKey, lvSet);
     } else if (cell.kind === 'escada') {
-      // Walkable 3D metal staircase climbing from z = +1.35 (bottom) to z = -1.35 (top)
-      const stepCount = 10;
+      // Escada dimensionada pela célula: acompanha o novo pé-direito sem ocupar toda a sala.
+      const stepCount = 12;
+      const stairRun = STAIR_HALF_RUN * 2;
+      const stepDepth = stairRun / stepCount + 0.06;
       const stepMat = new THREE.MeshStandardMaterial({ color: '#d97706', metalness: 0.35, roughness: 0.5 });
       for (let s = 0; s < stepCount; s++) {
         const t = (s + 0.5) / stepCount;
         const sy = t * FLOOR_HEIGHT;
-        const sz = 1.35 - t * 2.7;
-        const step = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.22, 0.34), stepMat);
+        const sz = STAIR_HALF_RUN - t * stairRun;
+        const step = new THREE.Mesh(new THREE.BoxGeometry(2.25, 0.22, stepDepth), stepMat);
         step.position.set(0, sy - 0.11, sz);
         cellGroup.add(step);
       }
-      // Side stringers / handrails
-      for (const sx of [-0.98, 0.98]) {
-        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 4.15), steelMat);
+      // Corrimãos acompanham a inclinação e a extensão dos degraus.
+      for (const sx of [-1.28, 1.28]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, stairRun + 1.1), steelMat);
         rail.position.set(sx, FLOOR_HEIGHT * 0.5 + 0.55, 0);
-        rail.rotation.x = Math.atan2(FLOOR_HEIGHT, 2.7);
+        rail.rotation.x = Math.atan2(FLOOR_HEIGHT, stairRun);
         cellGroup.add(rail);
       }
     } else if (cell.kind !== 'vazio') {
-      addRoomFurniture(cellGroup, cell.kind, accentHex, animatables);
+      const furnitureGroup = new THREE.Group();
+      furnitureGroup.scale.setScalar(ROOM_FURNITURE_SCALE);
+      cellGroup.add(furnitureGroup);
+      addRoomFurniture(furnitureGroup, cell.kind, accentHex, animatables);
     }
 
     // Register workable room spot for NPC AI & [E] action
@@ -963,9 +973,9 @@ export function buildBunkerWorld(config: BunkerConfig): BunkerWorldHandle {
     ];
     for (const lv of candidateLevels) {
       const cell = cellMap.get(cellKey(gx, lv, gz));
-      if (cell && cell.kind === 'escada' && Math.abs(localX) < 1.25 && Math.abs(localZ) < 1.65) {
-        // Stairs ascend from z = +1.35 (bottom = lv*FLOOR_HEIGHT) to z = -1.35 (top = (lv+1)*FLOOR_HEIGHT)
-        const progress = THREE.MathUtils.clamp((1.35 - localZ) / 2.7, 0, 1);
+      if (cell && cell.kind === 'escada' && Math.abs(localX) < STAIR_HALF_WIDTH && Math.abs(localZ) < STAIR_HALF_RUN) {
+        // A consulta do piso usa a mesma extensão da escada 3D para manter os degraus alinhados.
+        const progress = THREE.MathUtils.clamp((STAIR_HALF_RUN - localZ) / (STAIR_HALF_RUN * 2), 0, 1);
         const stairY = lv * FLOOR_HEIGHT + progress * FLOOR_HEIGHT;
         if (Math.abs(currentY - stairY) < 1.85 || currentY > stairY - 0.4) {
           return stairY;

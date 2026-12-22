@@ -876,3 +876,97 @@ body.bunkered-play #online-badge {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* ==================== BUNKERED VISUAL REFRESH ==================== */
+:root {
+  --bk-bg: #080d13;
+  --bk-panel: rgba(9, 17, 27, 0.97);
+  --bk-card: #111d29;
+  --bk-card-hover: #1a2c3b;
+  --bk-border: rgba(103, 173, 180, 0.3);
+  --bk-border-strong: #68c1c5;
+  --bk-accent: #79d4d2;
+  --bk-accent-2: #d18b58;
+  --bk-danger: #e36d62;
+  --bk-success: #84c98d;
+  --bk-text: #f0f4f3;
+  --bk-muted: #a0b0b7;
+}
+.bk-overlay {
+  background: radial-gradient(ellipse at 50% 12%, rgba(55,117,123,.18), transparent 52%), linear-gradient(160deg, rgba(3,8,13,.78), rgba(3,8,13,.94));
+  backdrop-filter: blur(10px);
+}
+.bk-panel {
+  width: min(1240px, 100%);
+  max-height: min(92vh, 980px);
+  padding: clamp(20px, 3vw, 36px);
+  gap: 22px;
+  border: 1px solid rgba(121,212,210,.28);
+  border-radius: 20px;
+  background: linear-gradient(145deg, rgba(19,34,45,.98), rgba(7,14,22,.98));
+  box-shadow: 0 28px 90px rgba(0,0,0,.62), inset 0 1px rgba(255,255,255,.06);
+}
+.bk-title { font-size: clamp(30px, 4vw, 48px); letter-spacing: .18em; text-shadow: 0 0 26px rgba(121,212,210,.24); }
+.bk-section-title { letter-spacing: .1em; }
+.bk-slot-grid { gap: 18px; }
+.bk-slot-card, .bk-biome-card, .bk-crew-card {
+  border-color: rgba(133,168,176,.22);
+  border-radius: 15px;
+  background: linear-gradient(155deg, rgba(22,38,50,.96), rgba(12,23,33,.98));
+  box-shadow: inset 0 1px rgba(255,255,255,.045);
+}
+.bk-slot-card:hover, .bk-biome-card:hover, .bk-crew-card:hover {
+  border-color: rgba(121,212,210,.72);
+  background: linear-gradient(155deg, rgba(29,52,65,.98), rgba(15,30,41,.98));
+}
+.bk-slot-card.is-selected, .bk-biome-card.is-selected, .bk-crew-card.is-selected, .bk-crew-card.is-focused {
+  border-color: var(--bk-accent);
+  box-shadow: 0 0 0 2px rgba(121,212,210,.18), 0 10px 28px rgba(0,0,0,.22);
+}
+.bk-slot-img, .bk-biome-img { border-color: rgba(121,212,210,.24); border-radius: 11px; }
+.bk-btn {
+  min-height: 42px;
+  border-radius: 11px;
+  border-width: 1px;
+  letter-spacing: .07em;
+  background: linear-gradient(180deg, #1a2b38, #101d28);
+}
+.bk-btn-primary {
+  border-color: rgba(121,212,210,.82);
+  background: linear-gradient(135deg, #347d83, #225b66);
+  color: #f7ffff;
+  box-shadow: 0 7px 18px rgba(35,111,119,.18);
+}
+.bk-btn-primary:hover { background: linear-gradient(135deg, #42969a, #2c717a); }
+.bk-btn-danger { background: linear-gradient(135deg, #783b3b, #4e292e); border-color: rgba(227,109,98,.7); }
+.bk-input { border-color: rgba(133,168,176,.28); border-radius: 11px; background: rgba(5,12,18,.8); }
+.bk-builder-shell, .bk-topbar, .bk-crew-dock, .bk-modal-card, .bk-studio-box {
+  border-color: rgba(121,212,210,.28);
+  background: rgba(8,16,24,.95);
+  box-shadow: 0 18px 54px rgba(0,0,0,.42), inset 0 1px rgba(255,255,255,.05);
+  backdrop-filter: blur(12px);
+}
+.bk-zone-badge, .bk-budget-chip, .bk-stat-item { border-color: rgba(121,212,210,.26); }
+.bk-room-btn, .bk-opt-btn, .bk-tab-btn { border-radius: 10px; }
+.bk-room-btn.is-selected, .bk-opt-btn.is-selected, .bk-tab-btn.is-active { border-color: var(--bk-accent); background: rgba(55,121,127,.22); }
+.bk-toast { border: 1px solid rgba(121,212,210,.36); border-radius: 12px; background: rgba(9,20,29,.96); box-shadow: 0 12px 36px rgba(0,0,0,.38); }
+.bk-btn:focus-visible, .bk-slot-card:focus-visible, .bk-biome-card:focus-visible, .bk-crew-card:focus-visible, .bk-opt-btn:focus-visible, .bk-room-btn:focus-visible, .bk-tab-btn:focus-visible { outline: 2px solid var(--bk-accent); outline-offset: 3px; }
+@media (max-width: 900px) {
+  .bk-panel { width: min(100%, 760px); }
+  .bk-slot-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bk-biome-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .bk-crew-layout { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) {
+  .bk-overlay { padding: 10px; align-items: stretch; }
+  .bk-panel { max-height: 96vh; padding: 16px; border-radius: 15px; }
+  .bk-slot-grid, .bk-biome-grid, .bk-crew-grid { grid-template-columns: 1fr; }
+  .bk-brand, .bk-actions-row, .bk-builder-top, .bk-builder-bottom { align-items: stretch; }
+  .bk-actions-row > .bk-btn, .bk-actions-row > button { flex: 1 1 100%; }
+  .bk-topbar { left: 8px; right: 8px; top: 8px; flex-wrap: wrap; }
+  .bk-crew-dock { left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 34vh; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bk-slot-card, .bk-biome-card, .bk-crew-card, .bk-btn { transition: none; }
+}

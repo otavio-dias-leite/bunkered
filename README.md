@@ -108,3 +108,13 @@ O cliente de rede usa Firebase Firestore quando as variáveis `VITE_FIREBASE_API
 ## Higiene e tamanho do repositório
 
 As dependências e os resultados de compilação não são código-fonte e não devem ser versionados. O arquivo `.gitignore` exclui `node_modules/`, `dist/`, `release/` e saídas locais de Android. Use `npm ci` para reconstruir as dependências a partir do `package-lock.json`, e `npm run build` para gerar novamente os arquivos de produção.
+
+
+## Filosofia, IA e assets
+
+- [AI_INSTRUCTIONS.md](./AI_INSTRUCTIONS.md): instruções para agentes de IA e ferramentas de desenvolvimento.
+- [AGENTS.md](./AGENTS.md): ponto de entrada para agentes que reconhecem convenções de repositório.
+- [docs/GAME_DESIGN_PHILOSOPHY.md](./docs/GAME_DESIGN_PHILOSOPHY.md): pilares de design, tom narrativo e experiência desejada.
+- [docs/ASSETS_AND_BLOCKBENCH.md](./docs/ASSETS_AND_BLOCKBENCH.md): organização de assets, escala 3D e fluxo Blockbench.
+
+Os novos assets ficam em `public/assets/`: skins 2D em `skins/`, modelos nativos em `models/blockbench/`, texturas de cenário em `textures/world/` e artes de interface em `ui/`. Os arquivos existentes em `public/textures/` continuam disponíveis para expressões e compatibilidade com conteúdo legado.

@@ -5,11 +5,13 @@ import {
   ENTRY_CELL,
   canPlaceCell,
   canRemoveCell,
+  cellToWorld,
   cellKey,
   computeCellOpenings,
   ensureEntryConnection,
   evaluatePerimeterBorder,
   getBuildableCandidateCoords,
+  worldToCell,
   type BunkerCell,
 } from './bunkerGrid';
 
@@ -85,4 +87,11 @@ test('perimeter border triggers exit prompt for controlled player and disappear 
   // Underground characters never trigger surface border exit
   assert.equal(evaluatePerimeterBorder(BORDER_RADIUS + 5, -3.2, 0, true), 'inside');
   assert.equal(evaluatePerimeterBorder(BORDER_RADIUS + 5, -3.2, 0, false), 'inside');
+});
+
+
+test('uses enlarged room dimensions consistently for world coordinates', () => {
+  const world = cellToWorld(2, -2, -3);
+  assert.deepEqual(world, { x: 16, y: -8.4, z: -24 });
+  assert.deepEqual(worldToCell(world.x, world.y, world.z), { gx: 2, level: -2, gz: -3 });
 });
