@@ -1,5 +1,13 @@
 import * as THREE from 'three';
 import { createChibiCharacter, type ChibiCharacter, type FaceExpression } from '../entities/createChibiCharacter';
+import type {
+  CharacterAppearance,
+  HairId,
+  HatId,
+  JacketId,
+  MindId,
+  SkinId,
+} from '../entities/characterCatalog';
 import { createSpiderRobot, type SpiderRobot } from '../entities/createSpiderRobot';
 import type { WeaponId } from '../entities/weapons';
 import type { LogicBlock } from '../engine/blockProgramming';
@@ -306,6 +314,12 @@ export class Person extends Character {
   weapon: WeaponSlotId;
   expression: FaceExpression = 'normal';
   eyeColor = '#11131a';
+  skinId: SkinId = 'clara';
+  mindId: MindId = 'estrategista';
+  hatId: HatId = 'none';
+  hairId: HairId = 'classico';
+  hairColor = '#593625';
+  jacketId: JacketId = 'vermelha_sobrevivente';
   stamina = 100;
   flinchTimer = 0;
   fireCooldown = 0;
@@ -321,13 +335,22 @@ export class Person extends Character {
     variant: 'player' | 'npc' | 'civilian',
     aiMode: AIMode,
     initialWeapon: WeaponSlotId = 'emp_carbine',
+    appearance?: Partial<CharacterAppearance>,
   ) {
-    const rig = createChibiCharacter({ variant, initialWeapon });
+    const rig = createChibiCharacter({ variant, initialWeapon, appearance });
     super(id, name, nodeType, rig.root, aiMode);
     this.rig = rig;
     this.weapon = initialWeapon;
-    this.hasJacket = variant === 'player' || variant === 'npc';
-    this.hasHat = false;
+    this.skinId = appearance?.skinId ?? (variant === 'npc' ? 'tatica' : variant === 'civilian' ? 'civil' : 'clara');
+    this.mindId = appearance?.mindId ?? 'estrategista';
+    this.hatId = appearance?.hatId ?? (variant === 'npc' ? 'bone_tatico' : 'none');
+    this.hairId = appearance?.hairId ?? 'classico';
+    this.hairColor = appearance?.hairColor ?? '#593625';
+    this.jacketId = appearance?.jacketId ?? (variant === 'npc' ? 'colete_tatico' : variant === 'civilian' ? 'none' : 'vermelha_sobrevivente');
+    this.expression = appearance?.expression ?? 'normal';
+    this.eyeColor = appearance?.eyeColor ?? '#11131a';
+    this.hasJacket = this.jacketId !== 'none';
+    this.hasHat = this.hatId !== 'none';
 
     // Pastas e partes separadas dentro da Pessoa:
     // Pessoa -> Corpo -> (Cabeca, Membros -> Bracos/Pernas)
@@ -370,6 +393,57 @@ export class Person extends Character {
   setHat(equipped: boolean): void {
     this.hasHat = equipped;
     this.rig.setHatEquipped(equipped);
+  }
+
+  setJacketStyle(jacketId: JacketId): void {
+    this.jacketId = jacketId;
+    this.hasJacket = jacketId !== 'none';
+    this.rig.setJacketStyle(jacketId);
+  }
+
+  setHatStyle(hatId: HatId): void {
+    this.hatId = hatId;
+    this.hasHat = hatId !== 'none';
+    this.rig.setHatStyle(hatId);
+  }
+
+  setHairStyle(hairId: HairId, hairColor?: string): void {
+    this.hairId = hairId;
+    if (hairColor) this.hairColor = hairColor;
+    this.rig.setHairStyle(hairId, this.hairColor);
+  }
+
+  setHairColor(hex: string): void {
+    this.hairColor = hex;
+    this.rig.setHairColor(hex);
+  }
+
+  setSkinId(skinId: SkinId): void {
+    this.skinId = skinId;
+    this.skinPreset = skinId;
+    this.rig.setSkinPreset(skinId);
+  }
+
+  setMindId(mindId: MindId): void {
+    this.mindId = mindId;
+  }
+
+  applyAppearance(appearance: Partial<CharacterAppearance>): void {
+    if (appearance.skinId) this.skinId = appearance.skinId;
+    if (appearance.mindId) this.mindId = appearance.mindId;
+    if (appearance.hatId) {
+      this.hatId = appearance.hatId;
+      this.hasHat = appearance.hatId !== 'none';
+    }
+    if (appearance.hairId) this.hairId = appearance.hairId;
+    if (appearance.hairColor) this.hairColor = appearance.hairColor;
+    if (appearance.jacketId) {
+      this.jacketId = appearance.jacketId;
+      this.hasJacket = appearance.jacketId !== 'none';
+    }
+    if (appearance.expression) this.expression = appearance.expression;
+    if (appearance.eyeColor) this.eyeColor = appearance.eyeColor;
+    this.rig.applyAppearance(appearance);
   }
 
   setWeapon(id: WeaponSlotId): void {

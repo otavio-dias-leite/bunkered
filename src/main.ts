@@ -1,7 +1,21 @@
 import './style.css';
-import { NPCS } from './game/bunkeredData';
+import {
+  BUNKER_PRESETS,
+  BUNKER_SLOTS,
+  NPCS,
+  defaultAppearanceForNpc,
+  getNpcById,
+  getRoomById,
+  type BunkerBiome,
+} from './game/bunkeredData';
 import { createBunkeredUI, type BunkerConfig } from './game/bunkeredUI';
-import { buildBunkerRooms, createLabel } from './game/bunkeredWorld';
+import {
+  buildBunkerComplex,
+  createLabel,
+  createSpeechBubble,
+  type BunkerWorldHandle,
+} from './game/bunkeredWorld';
+import { getMindOption, type CharacterAppearance } from './entities/characterCatalog';
 import * as THREE from 'three';
 import { CameraController } from './camera/cameraController';
 import { HDGameRenderer } from './engine/pixelRenderer';
@@ -55,6 +69,7 @@ import {
 // --- DOM HUD ---
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 const hud = document.getElementById('hud') as HTMLDivElement;
+const hudTitle = hud.querySelector('.hud-title') as HTMLDivElement;
 const btnCamera = document.getElementById('btn-camera') as HTMLButtonElement;
 const btnSwitchCharacter = document.getElementById('btn-switch-character') as HTMLButtonElement;
 const btnOptions = document.getElementById('btn-options') as HTMLButtonElement;
@@ -308,9 +323,11 @@ function switchControlledPerson(target?: Person): void {
   isAiming = false; isFiring = false;
   crosshair.classList.remove('aiming');
   syncCharacterHud(next);
-  if (bunker) bunkeredUI.renderPanel(next.id.slice('bk_'.length));
+  if (bunker) {
+    bunkeredUI.renderPanel(next.id.slice('bk_'.length), bunker.activities);
+  }
   btnSwitchCharacter.textContent = `TROCAR: ${next.name.toUpperCase()}`;
-  if (document.pointerLockElement !== canvas) canvas.requestPointerLock?.();
+  if (!bunker && document.pointerLockElement !== canvas) canvas.requestPointerLock?.();
 }
 
 // --- Estado global de execução / simulação ---
@@ -497,10 +514,11 @@ function enterPlayMode(fromEditor: boolean): void {
   engineEditor.hide();
   engineEditor.setPlayState(true);
   hud.classList.remove('hidden');
+  hudTitle.textContent = bunker ? bunker.config.name.toUpperCase() : 'OTV IA GAME ENGINE';
   btnMenu.textContent = fromEditor ? 'ENGINE' : t('hudMenu');
   const active = getControlledPerson();
   active.rig.setBodyVisible(cameraController.mode === 'third_person');
-  canvas.requestPointerLock?.();
+  if (!bunker) canvas.requestPointerLock?.();
 }
 
 function exitPlayMode(): void {
@@ -510,6 +528,7 @@ function exitPlayMode(): void {
   setAimingState(false);
   optionsModal.classList.add('hidden');
   hud.classList.add('hidden');
+  hudTitle.textContent = 'OTV IA GAME ENGINE';
   engineEditor.setPlayState(false);
   for (const n of engineNodes) {
     if (n instanceof Person) n.rig.setBodyVisible(true);
@@ -522,9 +541,11 @@ function exitPlayMode(): void {
     document.exitPointerLock();
   }
   if (bunker) {
+    bunkeredUI.persistLiveState(bunker.config);
     stopBunker();
     appMode = 'project_manager';
     bunkeredUI.show();
+    startMenuShowcase();
     return;
   }
   if (launchedFromEditor && currentProject) {
@@ -765,56 +786,522 @@ onLanguageChange(() => {
   }
 });
 
-// --- Bunkered: jogo montado sobre a engine ---
-let bunker: { crew: Person[]; group: THREE.Group; colliders: ColliderBody[] } | null = null;
+// --- Bunkered: jogo completo 3D montado sobre a engine ---
+interface BunkerNpcBrain {
+  npcId: string;
+  currentSlot: number | null;
+  targetSlot: number | null;
+  waypoints: THREE.Vector3[];
+  state: 'walking' | 'working';
+  stateTimer: number;
+  speechSprite: THREE.Sprite | null;
+  speechTimer: number;
+}
 
-function startBunker(config: BunkerConfig): void {
-  stopBunker();
-  // A cena da engine começa sem terreno: o bunker precisa de chão
-  world.setTerrainStyle('grass');
+interface BunkerRuntime {
+  config: BunkerConfig;
+  worldHandle: BunkerWorldHandle;
+  crew: Person[];
+  brains: Map<string, BunkerNpcBrain>;
+  activities: Record<string, string>;
+  resourceTimer: number;
+  dayTimer: number;
+  interactCooldown: number;
+  lastPrompt: string | null;
+}
+
+interface MenuShowcaseState {
+  biome: BunkerBiome;
+  worldHandle: BunkerWorldHandle;
+  actors: Array<{ rig: ChibiCharacter; angle: number; radius: number; speed: number; centerZ: number }>;
+}
+
+let bunker: BunkerRuntime | null = null;
+let menuShowcase: MenuShowcaseState | null = null;
+
+function stopMenuShowcase(): void {
+  if (!menuShowcase) return;
+  scene.remove(menuShowcase.worldHandle.group);
+  for (const actor of menuShowcase.actors) {
+    scene.remove(actor.rig.root);
+  }
+  menuShowcase = null;
+}
+
+function startMenuShowcase(showcaseBiome: BunkerBiome = 'grass'): void {
+  stopMenuShowcase();
+  if (bunker || appMode !== 'project_manager') return;
+
+  world.setTerrainStyle(showcaseBiome);
   world.setTerrainEnabled(true);
   const groundAt = (x: number, z: number) => Math.max(0, world.getGroundHeightAt(x, z));
-  const { group, colliders } = buildBunkerRooms(config.rooms, groundAt);
-  scene.add(group);
+  const worldHandle = buildBunkerComplex({
+    name: 'BUNKERED',
+    biome: showcaseBiome,
+    placements: BUNKER_PRESETS[0].placements,
+    groundAt,
+    instant: true,
+  });
+  scene.add(worldHandle.group);
+
+  // 4 sobreviventes personalizados passeando ao vivo no fundo do menu principal
+  const sampleIds = ['policial', 'cozinheiro', 'botanico', 'engenheira'];
+  const actors = sampleIds.map((id, i) => {
+    const npc = getNpcById(id) ?? NPCS[i];
+    const rig = createChibiCharacter({ variant: npc.visual, initialWeapon: 'none', appearance: npc.appearance });
+    const y = groundAt(0, 0) + 0.08;
+    rig.root.position.set(0, y, -1.2);
+    scene.add(rig.root);
+    return {
+      rig,
+      angle: (i / sampleIds.length) * Math.PI * 2,
+      radius: 1.95 + (i % 2) * 0.75,
+      speed: 0.42 + i * 0.06,
+      centerZ: i % 2 === 0 ? 1.8 : -2.6,
+    };
+  });
+
+  menuShowcase = { biome: showcaseBiome, worldHandle, actors };
+  cameraController.setMode('third_person');
+  cameraController.distance = 13.5;
+  cameraController.pitch = -0.34;
+}
+
+function updateMenuShowcase(time: number, dt: number): void {
+  if (!menuShowcase) return;
+  menuShowcase.worldHandle.update(time, dt);
+  for (const actor of menuShowcase.actors) {
+    actor.angle += dt * actor.speed;
+    const x = Math.cos(actor.angle) * actor.radius;
+    const z = actor.centerZ + Math.sin(actor.angle) * (actor.radius * 0.7);
+    const dx = -Math.sin(actor.angle) * actor.radius;
+    const dz = Math.cos(actor.angle) * (actor.radius * 0.7);
+    actor.rig.root.position.x = x;
+    actor.rig.root.position.z = z;
+    actor.rig.root.rotation.y = Math.atan2(dx, dz);
+    actor.rig.updateAnimation(time, 0.72, true, dt);
+  }
+}
+
+function showNpcSpeech(person: Person, text: string): void {
+  if (!bunker) return;
+  const brain = bunker.brains.get(person.id);
+  if (!brain) return;
+  if (brain.speechSprite) {
+    person.root.remove(brain.speechSprite);
+    brain.speechSprite = null;
+  }
+  const bubble = createSpeechBubble(text);
+  bubble.position.set(0, 2.52, 0);
+  person.root.add(bubble);
+  brain.speechSprite = bubble;
+  brain.speechTimer = 3.8;
+}
+
+function pickNextBunkerDestination(person: Person, brain: BunkerNpcBrain): void {
+  if (!bunker) return;
+  const npcId = brain.npcId;
+  const npcMeta = getNpcById(npcId);
+  const mind = getMindOption(person.mindId);
+  const builtList = Array.from(bunker.worldHandle.builtRooms.values());
+
+  // Escolhe sala preferida pela profissão ou pela Mente do NPC (com variedade para parecer vivo)
+  const matching = builtList.filter(
+    (b) => b.room.id === npcMeta?.preferredRoom || mind.preferredRooms.includes(b.room.id),
+  );
+  const goAtrium = builtList.length === 0 || Math.random() < 0.25;
+  brain.waypoints.length = 0;
+
+  // Sai da sala atual pelo corredor antes de ir para o próximo destino
+  if (brain.currentSlot !== null) {
+    const curSpec = BUNKER_SLOTS[brain.currentSlot];
+    if (curSpec) {
+      brain.waypoints.push(new THREE.Vector3(curSpec.corridorX, 0, curSpec.corridorZ));
+    }
+  }
+
+  if (goAtrium) {
+    brain.targetSlot = null;
+    const patrolSpots: Array<[number, number, string]> = [
+      [0, 3.6, '🛡️ Conferindo comporta'],
+      [-1.7, 0.8, '💬 Circulando no átrio'],
+      [1.7, -3.5, '📋 Organizando suprimentos'],
+      [0, 5.2, '👀 Observando o perímetro'],
+    ];
+    const [tx, tz, act] = patrolSpots[Math.floor(Math.random() * patrolSpots.length)];
+    brain.waypoints.push(new THREE.Vector3(tx, 0, tz));
+    bunker.activities[npcId] = act;
+  } else {
+    const pool = matching.length > 0 && Math.random() < 0.72 ? matching : builtList;
+    const chosen = pool[Math.floor(Math.random() * pool.length)];
+    brain.targetSlot = chosen.slotIndex;
+    brain.waypoints.push(new THREE.Vector3(chosen.slot.corridorX, 0, chosen.slot.corridorZ));
+    brain.waypoints.push(
+      new THREE.Vector3(
+        chosen.slot.x + (Math.random() - 0.5) * 1.1,
+        0,
+        chosen.slot.z + (Math.random() - 0.5) * 1.1,
+      ),
+    );
+    bunker.activities[npcId] = `${chosen.room.emoji} Indo p/ ${chosen.room.nome}`;
+  }
+
+  brain.state = 'walking';
+  brain.stateTimer = 8;
+}
+
+function updateBunkerNpcAI(person: Person, dt: number): number {
+  if (!bunker) return 0;
+  const brain = bunker.brains.get(person.id);
+  if (!brain) return 0;
+
+  if (brain.speechSprite) {
+    brain.speechTimer -= dt;
+    if (brain.speechTimer <= 0) {
+      person.root.remove(brain.speechSprite);
+      brain.speechSprite = null;
+    }
+  }
+
+  const mind = getMindOption(person.mindId);
+  if (brain.state === 'walking') {
+    const wp = brain.waypoints[0];
+    if (!wp) {
+      brain.state = 'working';
+      brain.currentSlot = brain.targetSlot;
+      brain.stateTimer = 5 + Math.random() * 5;
+      const room = brain.currentSlot !== null ? bunker.worldHandle.builtRooms.get(brain.currentSlot)?.room : null;
+      bunker.activities[brain.npcId] = room ? `${room.emoji} ${room.tarefa}` : `${mind.emoji} ${mind.nome}`;
+      if (Math.random() < 0.45) {
+        const phrase = mind.phrases[Math.floor(Math.random() * mind.phrases.length)];
+        showNpcSpeech(person, `${mind.emoji} ${phrase}`);
+      }
+      const active = getControlledPerson();
+      bunkeredUI.renderPanel(active.id.slice('bk_'.length), bunker.activities);
+      return 0;
+    }
+
+    const dx = wp.x - person.root.position.x;
+    const dz = wp.z - person.root.position.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 0.45) {
+      brain.waypoints.shift();
+      return 0.2;
+    }
+    const walkSpeed = 2.15 * mind.speedMult;
+    person.root.position.x += (dx / dist) * walkSpeed * dt;
+    person.root.position.z += (dz / dist) * walkSpeed * dt;
+    person.root.rotation.y = lerpAngle(person.root.rotation.y, Math.atan2(dx, dz), 1 - Math.exp(-8 * dt));
+    person.state = 'moving';
+    return 0.65 * mind.speedMult;
+  }
+
+  brain.stateTimer -= dt;
+  person.state = 'idle';
+  if (brain.stateTimer <= 0) {
+    pickNextBunkerDestination(person, brain);
+  }
+  return 0;
+}
+
+function tickBunkerEconomy(dt: number): void {
+  if (!bunker || !isPlaying) return;
+  bunker.interactCooldown = Math.max(0, bunker.interactCooldown - dt);
+  bunker.resourceTimer += dt;
+  bunker.dayTimer += dt;
+
+  // Verifica prompt contextual de interação [F] perto de sala ou NPC
+  const active = getControlledPerson();
+  const nearRoom = bunker.worldHandle.getNearestRoom(active.root.position, 2.75);
+  let nextPrompt: string | null = null;
+  if (nearRoom) {
+    nextPrompt = `${nearRoom.room.emoji} ${nearRoom.room.acaoLabel}`;
+  } else {
+    const nearNpc = bunker.crew.find(
+      (p) => p !== active && Math.hypot(p.root.position.x - active.root.position.x, p.root.position.z - active.root.position.z) < 2.9,
+    );
+    if (nearNpc) {
+      nextPrompt = `💬 Conversar com ${nearNpc.name}`;
+    }
+  }
+  if (nextPrompt !== bunker.lastPrompt) {
+    bunker.lastPrompt = nextPrompt;
+    bunkeredUI.setInteractPrompt(nextPrompt);
+  }
+
+  // Produção periódica a cada 5 segundos com bônus real das Mentes da equipe
+  if (bunker.resourceTimer >= 5.0) {
+    bunker.resourceTimer = 0;
+    const res = bunker.config.resources;
+    const hasLeader = bunker.crew.some((p) => p.mindId === 'lider');
+    const globalMult = hasLeader ? 1.15 : 1.0;
+
+    let dMoedas = 4; // Renda base do bunker
+    let dComida = 0;
+    let dEnergia = 0;
+    let dMoral = 0;
+
+    for (const built of bunker.worldHandle.builtRooms.values()) {
+      const p = built.room.producao;
+      if (p.moedas) dMoedas += p.moedas * 0.45;
+      if (p.comida) dComida += p.comida * 0.45;
+      if (p.energia) dEnergia += p.energia * 0.45;
+      if (p.moral) dMoral += p.moral * 0.22;
+      if (p.cura) {
+        for (const m of bunker.crew) m.setHp(Math.min(m.maxHp, m.hp + p.cura * 0.25));
+      }
+    }
+
+    // Bônus das Mentes dos sobreviventes
+    for (const member of bunker.crew) {
+      const mind = getMindOption(member.mindId);
+      dMoedas += mind.id === 'estrategista' ? 5 : 1.2 * mind.workRateMult;
+      dMoral += mind.moraleBonus * 0.12;
+      if (mind.id === 'cientifico') dEnergia += 1.5;
+      if (mind.id === 'improvisador') dEnergia += 2.0;
+    }
+
+    // Consumo leve de comida e energia por membro
+    const cautiousCount = bunker.crew.filter((p) => p.mindId === 'cauteloso').length;
+    const foodUpkeep = Math.max(0.5, bunker.crew.length * 0.7 - cautiousCount * 0.25);
+    const energyUpkeep = Math.max(0.4, bunker.worldHandle.builtRooms.size * 0.35);
+
+    res.moedas = Math.max(0, res.moedas + dMoedas * globalMult);
+    res.comida = THREE.MathUtils.clamp(res.comida + dComida * globalMult - foodUpkeep, 0, 999);
+    res.energia = THREE.MathUtils.clamp(res.energia + dEnergia * globalMult - energyUpkeep, 0, 999);
+    res.moral = THREE.MathUtils.clamp(res.moral + dMoral - (res.comida < 10 ? 2 : 0), 15, 100);
+
+    bunkeredUI.updateTopbar(bunker.config.name, res);
+  }
+
+  // Avanço de dia + auto-save a cada 45 segundos
+  if (bunker.dayTimer >= 45) {
+    bunker.dayTimer = 0;
+    bunker.config.resources.dia += 1;
+    bunkeredUI.updateTopbar(bunker.config.name, bunker.config.resources);
+    bunkeredUI.persistLiveState(bunker.config);
+    bunkeredUI.toast(`☀️ Dia ${bunker.config.resources.dia} em ${bunker.config.name}! Progresso salvo.`);
+  }
+}
+
+function handleBunkerInteract(): void {
+  if (!bunker || !isPlaying) return;
+  if (bunker.interactCooldown > 0) {
+    bunkeredUI.toast('Aguarde alguns segundos antes de agir novamente.');
+    return;
+  }
+
+  const active = getControlledPerson();
+  const nearRoom = bunker.worldHandle.getNearestRoom(active.root.position, 2.75);
+  const res = bunker.config.resources;
+
+  if (nearRoom) {
+    bunker.interactCooldown = 4.5;
+    const id = nearRoom.room.id;
+    if (id === 'cozinha') {
+      res.comida = Math.min(999, res.comida + 18);
+      res.moral = Math.min(100, res.moral + 4);
+      bunkeredUI.toast('🍳 Refeição preparada! +18 Comida, +4% Moral');
+    } else if (id === 'horta') {
+      res.comida = Math.min(999, res.comida + 22);
+      bunkeredUI.toast('🌱 Colheita fresca concluída! +22 Comida');
+    } else if (id === 'tesouraria') {
+      res.moedas += 45;
+      bunkeredUI.toast('💰 Reservas auditadas! +45 Moedas');
+    } else if (id === 'gerador') {
+      res.energia = Math.min(999, res.energia + 25);
+      bunkeredUI.toast('⚡ Gerador turbinado! +25 Energia');
+    } else if (id === 'laboratorio') {
+      res.moedas += 35;
+      res.energia = Math.min(999, res.energia + 10);
+      bunkeredUI.toast('🔬 Pesquisa concluída! +35 Moedas, +10 Energia');
+    } else if (id === 'enfermaria') {
+      active.setHp(active.maxHp);
+      res.moral = Math.min(100, res.moral + 5);
+      bunkeredUI.toast('🩺 Saúde restaurada! Vida 100%, +5% Moral');
+    } else if (id === 'dormitorio') {
+      active.stamina = 100;
+      res.moral = Math.min(100, res.moral + 6);
+      bunkeredUI.toast('🛏️ Descanso revigorante! Vigor 100%, +6% Moral');
+    } else if (id === 'seguranca') {
+      res.moedas += 20;
+      res.moral = Math.min(100, res.moral + 5);
+      bunkeredUI.toast('🛡️ Ronda concluída! +20 Moedas, +5% Moral');
+    }
+    showNpcSpeech(active, `${nearRoom.room.emoji} Feito!`);
+    bunkeredUI.updateTopbar(bunker.config.name, res);
+    bunkeredUI.persistLiveState(bunker.config);
+    return;
+  }
+
+  const nearNpc = bunker.crew.find(
+    (p) => p !== active && Math.hypot(p.root.position.x - active.root.position.x, p.root.position.z - active.root.position.z) < 2.9,
+  );
+  if (nearNpc) {
+    bunker.interactCooldown = 3.0;
+    const mind = getMindOption(nearNpc.mindId);
+    const phrase = mind.phrases[Math.floor(Math.random() * mind.phrases.length)];
+    nearNpc.root.rotation.y = Math.atan2(
+      active.root.position.x - nearNpc.root.position.x,
+      active.root.position.z - nearNpc.root.position.z,
+    );
+    nearNpc.setExpression('happy');
+    showNpcSpeech(nearNpc, `${mind.emoji} ${phrase}`);
+    res.moral = Math.min(100, res.moral + 4);
+    bunkeredUI.updateTopbar(bunker.config.name, res);
+    bunkeredUI.toast(`💬 ${nearNpc.name} (${mind.nome}): "${phrase}" (+4% Moral)`);
+  }
+}
+
+function handleLiveBuildRoom(slotIndex: number, roomId: string): boolean {
+  if (!bunker) return false;
+  const room = getRoomById(roomId);
+  if (!room) return false;
+  if (bunker.worldHandle.builtRooms.has(slotIndex)) {
+    bunkeredUI.toast('Esse espaço já possui uma sala construída!');
+    return false;
+  }
+  if (bunker.config.resources.moedas < room.custo) {
+    bunkeredUI.toast(`Precisa de 🪙 ${room.custo} moedas para montar ${room.nome}.`);
+    return false;
+  }
+  const built = bunker.worldHandle.addRoom(slotIndex, roomId);
+  if (!built) return false;
+
+  bunker.config.resources.moedas -= room.custo;
+  bunker.config.placements.push({ slotIndex, roomId });
+  bunker.config.rooms = bunker.config.placements.map((p) => p.roomId);
+  bunkeredUI.updateTopbar(bunker.config.name, bunker.config.resources);
+  bunkeredUI.persistLiveState(bunker.config);
+  bunkeredUI.toast(`🏗️ ${room.emoji} ${room.nome} montada no ${built.slot.label}!`);
+  return true;
+}
+
+function handleLiveAppearanceUpdate(npcId: string, appearance: CharacterAppearance): void {
+  if (!bunker) return;
+  const person = bunker.crew.find((p) => p.id === `bk_${npcId}`);
+  if (!person) return;
+  person.applyAppearance(appearance);
+  bunker.config.appearances[npcId] = { ...appearance };
+  const active = getControlledPerson();
+  bunkeredUI.renderPanel(active.id.slice('bk_'.length), bunker.activities);
+  bunkeredUI.persistLiveState(bunker.config);
+}
+
+function startBunker(config: BunkerConfig): void {
+  stopMenuShowcase();
+  stopBunker();
+
+  world.setTerrainStyle(config.biome);
+  world.setTerrainEnabled(true);
+  const groundAt = (x: number, z: number) => Math.max(0, world.getGroundHeightAt(x, z));
+  const worldHandle = buildBunkerComplex({
+    name: config.name,
+    biome: config.biome,
+    placements: config.placements,
+    groundAt,
+    instant: false,
+  });
+  scene.add(worldHandle.group);
+
+  const brains = new Map<string, BunkerNpcBrain>();
+  const activities: Record<string, string> = {};
+  const builtList = Array.from(worldHandle.builtRooms.values());
 
   const crew = config.crew.flatMap((id, index) => {
-    const npc = NPCS.find((n) => n.id === id);
+    const npc = getNpcById(id);
     if (!npc) return [];
-    const person = new Person(`bk_${id}`, npc.nome, 'Person', npc.visual, 'civilian', 'none');
-    const x = (index - (config.crew.length - 1) / 2) * 1.8;
-    person.root.position.set(x, groundAt(x, 3), 3);
-    person.root.rotation.y = Math.PI;
+    const app = config.appearances[id] ?? defaultAppearanceForNpc(id);
+    const person = new Person(`bk_${id}`, npc.nome, 'Person', npc.visual, 'civilian', 'none', app);
+
+    if (index === 0) {
+      // Membro ativo começa bem em frente à comporta blindada olhando o bunker sendo montado!
+      person.root.position.set(0, groundAt(0, 8.2) + 0.08, 8.2);
+      person.root.rotation.y = Math.PI;
+    } else {
+      // Demais NPCs já nascem dentro do átrio e salas construídas — vivos e visíveis imediatamente!
+      const matchRoom = builtList.find((b) => b.room.id === npc.preferredRoom) ?? builtList[(index - 1) % Math.max(1, builtList.length)];
+      if (matchRoom) {
+        const sx = matchRoom.slot.x + ((index % 2 === 0 ? 1 : -1) * 0.45);
+        const sz = matchRoom.slot.z + 0.35;
+        person.root.position.set(sx, groundAt(sx, sz) + 0.14, sz);
+        person.root.rotation.y = 0;
+      } else {
+        const ax = ((index % 2 === 0 ? 1 : -1) * 1.4);
+        const az = 2.6 - index * 1.1;
+        person.root.position.set(ax, groundAt(ax, az) + 0.1, az);
+        person.root.rotation.y = Math.PI;
+      }
+    }
+
     person.homePos.copy(person.root.position);
-    const label = createLabel(`${npc.emoji} ${npc.nome}`);
+    const mind = getMindOption(app.mindId);
+    const label = createLabel(`${npc.emoji} ${npc.nome} · ${mind.emoji}`, '#f5a623');
     label.position.y = 2.05;
     person.root.add(label);
+
     worldObj.addChild(person);
     scene.add(person.root);
     engineNodes.push(...collectHierarchy(person));
+
+    const brain: BunkerNpcBrain = {
+      npcId: id,
+      currentSlot: null,
+      targetSlot: null,
+      waypoints: [],
+      state: 'working',
+      stateTimer: 1.5 + index * 1.1,
+      speechSprite: null,
+      speechTimer: 0,
+    };
+    brains.set(person.id, brain);
+    activities[id] = index === 0 ? '🎮 No comando' : `${npc.emoji} ${npc.tarefa}`;
     return [person];
   });
 
-  bunker = { crew, group, colliders };
+  bunker = {
+    config,
+    worldHandle,
+    crew,
+    brains,
+    activities,
+    resourceTimer: 0,
+    dayTimer: 0,
+    interactCooldown: 0,
+    lastPrompt: null,
+  };
+
   if (crew[0]) {
     crew[0].aiMode = 'player';
     crew[0].targetYaw = Math.PI;
     attachCameraToPerson(crew[0]);
     syncCharacterHud(crew[0]);
   }
+  // Dispara primeiras rotas e saudações dos NPCs dentro do bunker
+  for (let i = 1; i < crew.length; i++) {
+    const b = brains.get(crew[i].id);
+    if (b) {
+      pickNextBunkerDestination(crew[i], b);
+      const mind = getMindOption(crew[i].mindId);
+      showNpcSpeech(crew[i], `${mind.emoji} ${mind.phrases[0]}`);
+    }
+  }
+
   cameraController.yaw = 0;
   cameraController.setMode('third_person');
-  cameraController.distance = 8.5;
-  cameraController.pitch = -0.32;
+  cameraController.distance = 7.8;
+  cameraController.pitch = -0.30;
   updateCameraButtonLabel();
   keys.clear();
   document.body.classList.add('bunkered-play');
-  bunkeredUI.renderPanel(config.crew[0]);
+  bunkeredUI.updateTopbar(config.name, config.resources);
+  bunkeredUI.renderPanel(config.crew[0], activities);
+  bunkeredUI.toast(`🏗️ ${config.name} montado com ${config.placements.length} salas e ${crew.length} sobreviventes!`);
   enterPlayMode(false);
 }
 
 function stopBunker(): void {
   if (!bunker) return;
-  // A câmera é filha do personagem ativo: solta antes de remover a equipe
   attachCameraToPerson(playerNode);
   for (const person of bunker.crew) {
     for (const node of collectHierarchy(person)) {
@@ -824,7 +1311,7 @@ function stopBunker(): void {
     worldObj.removeChild(person);
     scene.remove(person.root);
   }
-  scene.remove(bunker.group);
+  scene.remove(bunker.worldHandle.group);
   world.setTerrainEnabled(engineNodes.some((node) => node.nodeType === 'Terrain3D'));
   bunker = null;
   keys.clear();
@@ -833,10 +1320,38 @@ function stopBunker(): void {
 
 const bunkeredUI = createBunkeredUI({
   onStart: startBunker,
-  onOpenEngine: () => projectManager.show(),
+  onOpenEngine: () => {
+    stopMenuShowcase();
+    world.setTerrainEnabled(engineNodes.some((node) => node.nodeType === 'Terrain3D'));
+    projectManager.show();
+  },
   onSelectMember: (index) => {
     const person = bunker?.crew[index];
-    if (person && person !== getControlledPerson()) switchControlledPerson(person);
+    if (person && person !== getControlledPerson()) {
+      switchControlledPerson(person);
+      if (bunker) {
+        for (const p of bunker.crew) {
+          const id = p.id.slice('bk_'.length);
+          if (p === person) bunker.activities[id] = '🎮 No comando';
+        }
+        bunkeredUI.renderPanel(person.id.slice('bk_'.length), bunker.activities);
+      }
+    }
+  },
+  onPreviewBiome: (b) => {
+    if (!bunker && appMode === 'project_manager') {
+      startMenuShowcase(b);
+    }
+  },
+  onBuildLiveRoom: handleLiveBuildRoom,
+  onUpdateAppearance: handleLiveAppearanceUpdate,
+  onInteract: handleBunkerInteract,
+  onModalToggle: (open) => {
+    if (open) {
+      keys.clear();
+      isFiring = false;
+      if (document.pointerLockElement === canvas) document.exitPointerLock();
+    }
   },
 });
 bunkeredUI.back.addEventListener('click', () => {
@@ -847,8 +1362,10 @@ bunkeredUI.back.addEventListener('click', () => {
   }
   projectManager.hide();
   bunkeredUI.show();
+  startMenuShowcase();
 });
 projectManager.hide();
+startMenuShowcase('grass');
 
 // --- Ações de Câmera, Acessórios, Armas & Ataque Unificado ---
 function updateCameraButtonLabel(): void {
@@ -1280,6 +1797,7 @@ for (let slotIndex = 0; slotIndex < 27; slotIndex++) {
 }
 
 // --- Mouse / Teclado / Scroll ---
+let isDraggingLook = false;
 canvas.addEventListener('mousedown', (e) => {
   if (appMode === 'editor') {
     viewportControls.handleMouseDown(
@@ -1290,7 +1808,11 @@ canvas.addEventListener('mousedown', (e) => {
     );
     return;
   }
-  if (!isPlaying) return;
+  if (!isPlaying || bunkeredUI.isModalOpen()) return;
+  if (bunker) {
+    isDraggingLook = true;
+    return;
+  }
   if (document.pointerLockElement !== canvas) {
     canvas.requestPointerLock?.();
   }
@@ -1302,6 +1824,7 @@ canvas.addEventListener('mousedown', (e) => {
 });
 
 window.addEventListener('mouseup', (e) => {
+  isDraggingLook = false;
   if (appMode === 'editor') {
     viewportControls.handleMouseUp();
     return;
@@ -1324,6 +1847,17 @@ window.addEventListener('keydown', (e) => {
       return;
     }
     viewportControls.onKeyDown(e.code);
+    return;
+  }
+
+  // Não captura atalhos enquanto digita em inputs de texto (ex.: nome do bunker)
+  const activeTag = (document.activeElement as HTMLElement | null)?.tagName;
+  if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') {
+    return;
+  }
+
+  if (isPlaying && bunkeredUI.isModalOpen()) {
+    if (e.code === 'Escape') bunkeredUI.closeModal();
     return;
   }
 
@@ -1497,6 +2031,20 @@ window.addEventListener('keydown', (e) => {
     }
     return;
   }
+  if (bunker && isPlaying && !e.repeat) {
+    if (e.code === 'KeyB') {
+      bunkeredUI.openBuildModal();
+      return;
+    }
+    if (e.code === 'KeyG') {
+      bunkeredUI.openStyleModal(active.id.slice('bk_'.length));
+      return;
+    }
+    if (e.code === 'KeyF') {
+      handleBunkerInteract();
+      return;
+    }
+  }
   if (e.code === 'KeyV' && isPlaying && !e.repeat) {
     toggleCameraMode();
     return;
@@ -1505,7 +2053,7 @@ window.addEventListener('keydown', (e) => {
     toggleOptionsModal();
     return;
   }
-  if (e.code === 'KeyE' && isPlaying && !e.repeat) {
+  if (e.code === 'KeyE' && isPlaying && !e.repeat && !bunker) {
     setInventoryOpen(inventoryModal.classList.contains('hidden'));
     return;
   }
@@ -1534,8 +2082,8 @@ window.addEventListener('mousemove', (e) => {
     viewportControls.handleMouseMove(e, canvas, () => engineEditor.refreshInspector());
     return;
   }
-  if (!isPlaying) return;
-  if (document.pointerLockElement === canvas) {
+  if (!isPlaying || bunkeredUI.isModalOpen()) return;
+  if (document.pointerLockElement === canvas || isDraggingLook) {
     cameraController.addLookDelta(e.movementX, e.movementY);
   }
 });
@@ -1727,7 +2275,7 @@ function updatePersonEntity(
         node.collider.isStatic,
       );
     }
-    if (bunker) _collidersScratch.push(...bunker.colliders);
+    if (bunker) _collidersScratch.push(...bunker.worldHandle.colliders);
     for (const peer of remotePeers.values()) {
       pushCollider(peer.character.root.position, 0.42, 3, peer.character.root, undefined, true);
     }
@@ -1916,10 +2464,14 @@ function updatePersonEntity(
       }
     } else if (person.aiMode === 'civilian') {
       person.rig.setAiming(false);
-      const dx = activePlayer.root.position.x - person.root.position.x;
-      const dz = activePlayer.root.position.z - person.root.position.z;
-      if (Math.hypot(dx, dz) < 12) {
-        person.root.rotation.y = lerpAngle(person.root.rotation.y, Math.atan2(dx, dz), 1 - Math.exp(-4 * dt));
+      if (bunker && bunker.brains.has(person.id)) {
+        moveSpeedRatio = updateBunkerNpcAI(person, dt);
+      } else {
+        const dx = activePlayer.root.position.x - person.root.position.x;
+        const dz = activePlayer.root.position.z - person.root.position.z;
+        if (Math.hypot(dx, dz) < 12) {
+          person.root.rotation.y = lerpAngle(person.root.rotation.y, Math.atan2(dx, dz), 1 - Math.exp(-4 * dt));
+        }
       }
     } else {
       person.rig.setAiming(false);
@@ -1984,7 +2536,12 @@ function gameLoop(now: number): void {
     btnSwitchCharacter.textContent = canSwitch ? 'TROCAR PERSONAGEM' : 'SEM PARCEIRO';
   }
   if (!isPlaying && appMode !== 'editor') {
-    cameraController.yaw = Math.sin(elapsed * 0.25) * 0.45;
+    cameraController.yaw = Math.sin(elapsed * 0.22) * 0.42;
+    updateMenuShowcase(elapsed, dt);
+  }
+  if (bunker) {
+    bunker.worldHandle.update(elapsed, dt);
+    tickBunkerEconomy(dt);
   }
 
   const targets = buildHitTargets();
@@ -2180,6 +2737,10 @@ function gameLoop(now: number): void {
   if (appMode === 'editor') {
     viewportControls.update(dt);
     world.update(elapsed, viewportControls.camera.position);
+  } else if (menuShowcase && !isPlaying) {
+    _aimSpotVec.set(0, 0.9, 1.8);
+    cameraController.update(_aimSpotVec, dt, elapsed, false);
+    world.update(elapsed, cameraController.camera.position);
   } else {
     const controlledSpider = getControlledSpiderBot();
     cameraController.update(controlledSpider?.root.position ?? activePlayer.root.position, dt, elapsed, controlledSpider ? spiderMoving : playerMoving);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import {
   addSmoothCartoonOutline,
   createMappedRoundedBox,
@@ -8,6 +9,16 @@ import {
 } from '../render/textureAtlas';
 import { createWeaponMesh, type WeaponId, type WeaponModel } from './weapons';
 import { applyPlanetCurvature } from '../world/planetCurvature';
+import {
+  getHatOption,
+  getJacketOption,
+  getSkinOption,
+  type CharacterAppearance,
+  type HairId,
+  type HatId,
+  type JacketId,
+  type SkinId,
+} from './characterCatalog';
 
 export type FaceExpression = 'normal' | 'happy' | 'angry' | 'surprised' | 'wink';
 
@@ -25,6 +36,12 @@ export interface ChibiCharacter {
   setJacketEquipped: (equipped: boolean) => void;
   setHairEquipped: (equipped: boolean) => void;
   setHatEquipped: (equipped: boolean) => void;
+  setJacketStyle: (jacketId: JacketId) => void;
+  setHatStyle: (hatId: HatId) => void;
+  setHairStyle: (hairId: HairId, hairColor?: string) => void;
+  setHairColor: (hex: string) => void;
+  setSkinPreset: (skinId: SkinId) => void;
+  applyAppearance: (appearance: Partial<CharacterAppearance>) => void;
   setExpression: (expr: FaceExpression) => void;
   setEyeColor: (hex: string) => void;
   setSkinColor: (hex: string) => void;
@@ -44,6 +61,7 @@ export interface ChibiCharacter {
 export interface ChibiOptions {
   variant: 'player' | 'npc' | 'civilian';
   initialWeapon?: WeaponId | 'none' | null;
+  appearance?: Partial<CharacterAppearance>;
 }
 
 const ATLAS_SIZE = 1024;
@@ -109,10 +127,10 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
   const headGroup = new THREE.Group();
   headGroup.position.y = HEAD_BASE_Y - 0.54;
 
-  // A textura da expressão contém pele, olhos e boca. A cor do material
-  // multiplicava a textura inteira e tingia o rosto; agora o shader colore
-  // somente os pixels escuros dentro das duas regiões dos olhos.
+  // A textura da expressão contém pele, olhos e boca. O shader aplica tom de pele
+  // preservando o branco dos olhos, contornos escuros e cor personalizada das pupilas.
   const eyeTint = new THREE.Color('#11131a');
+  const faceSkinTint = new THREE.Color('#ffffff');
   const faceExprMat = new THREE.MeshStandardMaterial({
     map: loadArtTexture('/textures/expr_normal.png'),
     color: '#ffffff',
@@ -121,15 +139,16 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
   });
   faceExprMat.onBeforeCompile = (shader) => {
     shader.uniforms.uEyeTint = { value: eyeTint };
+    shader.uniforms.uFaceSkinTint = { value: faceSkinTint };
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <common>',
       `#include <common>
-      uniform vec3 uEyeTint;`,
+      uniform vec3 uEyeTint;
+      uniform vec3 uFaceSkinTint;`,
     );
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <map_fragment>',
       `#include <map_fragment>
-      // Coordenadas locais da face frontal: duas máscaras independentes.
       vec2 eyeUv = vMapUv;
       float leftEye = 1.0 - smoothstep(0.105, 0.19,
         length((eyeUv - vec2(0.31, 0.58)) * vec2(1.0, 1.45)));
@@ -138,11 +157,14 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
       float eyeRegion = max(leftEye, rightEye);
       float sourceLuma = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
       float darkInk = 1.0 - smoothstep(0.12, 0.38, sourceLuma);
+      float whiteSclera = smoothstep(0.84, 0.94, min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b))) * eyeRegion;
+      float skinMask = (1.0 - darkInk) * (1.0 - whiteSclera);
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * uFaceSkinTint, skinMask);
       float eyeMask = eyeRegion * darkInk;
       diffuseColor.rgb = mix(diffuseColor.rgb, uEyeTint, eyeMask);`,
     );
   };
-  faceExprMat.customProgramCacheKey = () => 'otv-eye-tint-v1';
+  faceExprMat.customProgramCacheKey = () => 'otv-eye-tint-v2';
   applyPlanetCurvature(faceExprMat);
 
   const headGeo = createMappedRoundedBox(0.60, 0.60, 0.60, 0.065, ATLAS_SIZE, ATLAS_SIZE, {
@@ -189,107 +211,230 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
   addSmoothCartoonOutline(rightEar, 0.013);
   headGroup.add(leftEar, rightEar);
 
-  // Acessórios externos de cabeça (Cabelo e Chapéu/Boné)
+  const makeStyleMat = (
+    color: string,
+    roughness = 0.72,
+    metalness = 0.08,
+    emissive?: string,
+  ): THREE.MeshStandardMaterial => {
+    const m = new THREE.MeshStandardMaterial({
+      color,
+      roughness,
+      metalness,
+      emissive: emissive ? new THREE.Color(emissive) : new THREE.Color('#000000'),
+      emissiveIntensity: emissive ? 0.65 : 0,
+    });
+    applyPlanetCurvature(m);
+    return m;
+  };
+
+  const addOutlinedMesh = (
+    parent: THREE.Object3D,
+    geo: THREE.BufferGeometry,
+    material: THREE.Material,
+    pos: [number, number, number],
+    rot: [number, number, number] = [0, 0, 0],
+    outline = 0.014,
+  ): THREE.Mesh => {
+    const mesh = new THREE.Mesh(geo, material);
+    mesh.position.set(pos[0], pos[1], pos[2]);
+    mesh.rotation.set(rot[0], rot[1], rot[2]);
+    if (outline > 0) addSmoothCartoonOutline(mesh, outline);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    parent.add(mesh);
+    return mesh;
+  };
+
+  // Acessórios externos de cabeça (Cabelo e Chapéu/Boné — modulares!)
   const hairGroup = new THREE.Group();
+  const hairTopGroup = new THREE.Group();
+  const hairLowerGroup = new THREE.Group();
+  hairGroup.add(hairTopGroup, hairLowerGroup);
   const hatGroup = new THREE.Group();
   headGroup.add(hairGroup, hatGroup);
 
-  const hairTop = new THREE.Mesh(
-    createMappedRoundedBox(
-      0.66,
-      0.14,
-      0.62,
-      0.05,
-      ATLAS_SIZE,
-      ATLAS_SIZE,
-      uniformFaces(cell(0, 7)),
-    ),
-    mat,
-  );
-  hairTop.position.set(0, 0.26, -0.01);
-  addSmoothCartoonOutline(hairTop, 0.018);
+  let isFirstPersonView = false;
+  let currentHairId: HairId = 'classico';
+  let currentHairColor = '#593625';
+  let currentHatId: HatId = isNpc ? 'bone_tatico' : 'none';
+  let currentJacketId: JacketId = isNpc
+    ? 'colete_tatico'
+    : isCivilian
+      ? 'none'
+      : 'vermelha_sobrevivente';
 
-  const hairBackCrown = new THREE.Mesh(
-    createMappedRoundedBox(
-      0.65,
-      0.34,
-      0.14,
-      0.045,
-      ATLAS_SIZE,
-      ATLAS_SIZE,
-      uniformFaces(cell(1, 7)),
-    ),
-    mat,
-  );
-  hairBackCrown.position.set(0, 0.08, -0.27);
-  addSmoothCartoonOutline(hairBackCrown, 0.016);
+  const syncHeadLayering = (): void => {
+    const hasHat = currentHatId !== 'none';
+    hatGroup.visible = hasHat;
+    if (currentHairId === 'careca') {
+      hairGroup.visible = false;
+      return;
+    }
+    hairGroup.visible = true;
+    // Chapéus abertos (coroa e visor) mostram o topo do cabelo; chapéus fechados ocultam só o volume superior.
+    const openCrownHat = currentHatId === 'coroa' || currentHatId === 'visor_cyber';
+    hairTopGroup.visible = !hasHat || openCrownHat;
+    hairLowerGroup.visible = true;
+  };
 
-  const tuftGeo = createMappedRoundedBox(
-    0.24,
-    0.13,
-    0.24,
-    0.045,
-    ATLAS_SIZE,
-    ATLAS_SIZE,
-    uniformFaces(cell(0, 7)),
-  );
-  const tuft1 = new THREE.Mesh(tuftGeo, mat);
-  tuft1.position.set(-0.12, 0.34, 0.06);
-  tuft1.rotation.z = 0.18;
-  addSmoothCartoonOutline(tuft1, 0.014);
+  const rebuildHair = (hairId: HairId, colorHex: string): void => {
+    currentHairId = hairId;
+    currentHairColor = colorHex;
+    hairTopGroup.clear();
+    hairLowerGroup.clear();
+    if (hairId === 'careca') {
+      syncHeadLayering();
+      return;
+    }
 
-  const tuft2 = new THREE.Mesh(tuftGeo, mat);
-  tuft2.scale.set(0.85, 0.85, 0.85);
-  tuft2.position.set(0.14, 0.33, -0.04);
-  tuft2.rotation.z = -0.16;
-  addSmoothCartoonOutline(tuft2, 0.014);
-  hairGroup.add(hairTop, hairBackCrown, tuft1, tuft2);
+    const hMat = makeStyleMat(colorHex, 0.78, 0.04);
+    const bandMat = makeStyleMat('#e5b84b', 0.55, 0.15);
 
-  // Chapéu / Boné externo 3D
-  const capCrown = new THREE.Mesh(
-    createMappedRoundedBox(0.68, 0.19, 0.64, 0.05, ATLAS_SIZE, ATLAS_SIZE, rowFaces(6)),
-    mat,
-  );
-  capCrown.position.set(0, 0.27, -0.01);
-  addSmoothCartoonOutline(capCrown, 0.018);
+    // Base traseira e franja leve
+    if (hairId === 'classico') {
+      addOutlinedMesh(hairTopGroup, new RoundedBoxGeometry(0.66, 0.14, 0.62, 3, 0.05), hMat, [0, 0.26, -0.01], [0, 0, 0], 0.016);
+      addOutlinedMesh(hairLowerGroup, new RoundedBoxGeometry(0.65, 0.34, 0.14, 3, 0.045), hMat, [0, 0.08, -0.27], [0, 0, 0], 0.015);
+      addOutlinedMesh(hairTopGroup, new RoundedBoxGeometry(0.24, 0.13, 0.24, 3, 0.045), hMat, [-0.12, 0.34, 0.06], [0, 0, 0.18], 0.013);
+      addOutlinedMesh(hairTopGroup, new RoundedBoxGeometry(0.20, 0.11, 0.20, 3, 0.04), hMat, [0.14, 0.33, -0.04], [0, 0, -0.16], 0.013);
+    } else if (hairId === 'moicano') {
+      addOutlinedMesh(hairTopGroup, new RoundedBoxGeometry(0.16, 0.26, 0.58, 3, 0.04), hMat, [0, 0.36, -0.02], [0, 0, 0], 0.015);
+      addOutlinedMesh(hairTopGroup, new RoundedBoxGeometry(0.14, 0.2, 0.18, 2, 0.03), hMat, [0, 0.44, 0.16], [0.22, 0, 0], 0.013);
+      addOutlinedMesh(hairLowerGroup, new RoundedBoxGeometry(0.16, 0.28, 0.14, 2, 0.03), hMat, [0, 0.14, -0.28], [0, 0, 0], 0.013);
+    } else if (hairId === 'afro') {
+      addOutlinedMesh(hairTopGroup, new THREE.SphereGeometry(0.44, 16, 14), hMat, [0, 0.24, -0.04], [0, 0, 0], 0.017);
+      addOutlinedMesh(hairLowerGroup, new THREE.SphereGeometry(0.24, 12, 10), hMat, [-0.26, 0.14, -0.08], [0, 0, 0], 0.013);
+      addOutlinedMesh(hairLowerGroup, new THREE.SphereGeometry(0.24, 12, 10), hMat, [0.26, 0.14, -0.08], [0, 0, 0], 0.013);
+    } else if (hairId === 'longo') {
+      addOutlinedMesh(hairTopGroup, new RoundedBoxGeometry(0.67, 0.15, 0.64, 3, 0.05), hMat, [0, 0.26, -0.01], [0, 0, 0], 0.016);
+      addOutlinedMesh(hairLowerGroup, new RoundedBoxGeometry(0.66, 0.64, 0.16, 3, 0.05), hMat, [0, -0.05, -0.27], [0, 0, 0], 0.016);
+      addOutlinedMesh(hairLowerGroup, new RoundedBoxGeometry(0.12, 0.48, 0.22, 2, 0.035), hMat, [0.31, -0.02, -0.06], [0, 0, -0.05], 0.013);
+      addOutlinedMesh(hairLowerGroup, new RoundedBoxGeometry(0.12, 0.48, 0.22, 2, 0.035), hMat, [-0.31, -0.02, -0.06], [0, 0, 0.05], 0.013);
+    } else if (hairId === 'coque') {
+      addOutlinedMesh(hairTopGroup, new RoundedBoxGeometry(0.64, 0.14, 0.61, 3, 0.05), hMat, [0, 0.26, -0.01], [0, 0, 0], 0.015);
+      addOutlinedMesh(hairLowerGroup, new RoundedBoxGeometry(0.63, 0.26, 0.12, 2, 0.04), hMat, [0, 0.11, -0.27], [0, 0, 0], 0.013);
+      addOutlinedMesh(hairTopGroup, new THREE.CylinderGeometry(0.13, 0.13, 0.06, 12), bandMat, [0, 0.34, -0.08], [0, 0, 0], 0.01);
+      addOutlinedMesh(hairTopGroup, new THREE.SphereGeometry(0.17, 14, 12), hMat, [0, 0.44, -0.08], [0, 0, 0], 0.015);
+    } else if (hairId === 'maria_chiquinha') {
+      addOutlinedMesh(hairTopGroup, new RoundedBoxGeometry(0.65, 0.14, 0.62, 3, 0.05), hMat, [0, 0.26, -0.01], [0, 0, 0], 0.015);
+      addOutlinedMesh(hairLowerGroup, new RoundedBoxGeometry(0.64, 0.26, 0.13, 2, 0.04), hMat, [0, 0.10, -0.27], [0, 0, 0], 0.013);
+      addOutlinedMesh(hairLowerGroup, new THREE.SphereGeometry(0.17, 12, 10), hMat, [0.39, 0.14, -0.06], [0, 0, 0], 0.014);
+      addOutlinedMesh(hairLowerGroup, new THREE.SphereGeometry(0.17, 12, 10), hMat, [-0.39, 0.14, -0.06], [0, 0, 0], 0.014);
+      addOutlinedMesh(hairLowerGroup, new RoundedBoxGeometry(0.13, 0.26, 0.13, 2, 0.04), hMat, [0.40, -0.04, -0.06], [0, 0, -0.14], 0.012);
+      addOutlinedMesh(hairLowerGroup, new RoundedBoxGeometry(0.13, 0.26, 0.13, 2, 0.04), hMat, [-0.40, -0.04, -0.06], [0, 0, 0.14], 0.012);
+    } else if (hairId === 'franja_emo') {
+      addOutlinedMesh(hairTopGroup, new RoundedBoxGeometry(0.67, 0.15, 0.64, 3, 0.05), hMat, [0, 0.26, -0.01], [0, 0, 0], 0.016);
+      addOutlinedMesh(hairLowerGroup, new RoundedBoxGeometry(0.65, 0.36, 0.14, 2, 0.04), hMat, [0, 0.08, -0.27], [0, 0, 0], 0.014);
+      addOutlinedMesh(hairLowerGroup, new RoundedBoxGeometry(0.36, 0.18, 0.10, 2, 0.03), hMat, [-0.15, 0.18, 0.30], [0, 0, -0.26], 0.012);
+      addOutlinedMesh(hairLowerGroup, new RoundedBoxGeometry(0.12, 0.34, 0.16, 2, 0.03), hMat, [-0.30, 0.06, 0.08], [0, 0, 0.06], 0.012);
+    } else if (hairId === 'espetado') {
+      addOutlinedMesh(hairTopGroup, new RoundedBoxGeometry(0.64, 0.12, 0.60, 3, 0.04), hMat, [0, 0.26, -0.01], [0, 0, 0], 0.015);
+      addOutlinedMesh(hairLowerGroup, new RoundedBoxGeometry(0.62, 0.28, 0.13, 2, 0.04), hMat, [0, 0.10, -0.27], [0, 0, 0], 0.013);
+      const spikes: Array<[[number, number, number], [number, number, number]]> = [
+        [[0, 0.42, 0.08], [0.22, 0, 0]],
+        [[-0.18, 0.39, 0.02], [0.1, 0, 0.36]],
+        [[0.18, 0.39, 0.02], [0.1, 0, -0.36]],
+        [[-0.12, 0.40, -0.15], [-0.24, 0, 0.2]],
+        [[0.12, 0.40, -0.15], [-0.24, 0, -0.2]],
+      ];
+      for (const [pos, rot] of spikes) {
+        addOutlinedMesh(hairTopGroup, new THREE.ConeGeometry(0.11, 0.26, 6), hMat, pos, rot, 0.012);
+      }
+    } else if (hairId === 'bob') {
+      addOutlinedMesh(hairTopGroup, new RoundedBoxGeometry(0.68, 0.15, 0.65, 3, 0.05), hMat, [0, 0.26, -0.01], [0, 0, 0], 0.016);
+      addOutlinedMesh(hairLowerGroup, new RoundedBoxGeometry(0.68, 0.42, 0.15, 3, 0.045), hMat, [0, 0.04, -0.27], [0, 0, 0], 0.015);
+      addOutlinedMesh(hairLowerGroup, new RoundedBoxGeometry(0.11, 0.36, 0.34, 2, 0.04), hMat, [0.32, 0.05, -0.06], [0, 0, 0], 0.013);
+      addOutlinedMesh(hairLowerGroup, new RoundedBoxGeometry(0.11, 0.36, 0.34, 2, 0.04), hMat, [-0.32, 0.05, -0.06], [0, 0, 0], 0.013);
+      addOutlinedMesh(hairLowerGroup, new RoundedBoxGeometry(0.54, 0.10, 0.08, 2, 0.025), hMat, [0, 0.22, 0.30], [0, 0, 0], 0.011);
+    } else if (hairId === 'trancas') {
+      addOutlinedMesh(hairTopGroup, new RoundedBoxGeometry(0.65, 0.14, 0.61, 3, 0.05), hMat, [0, 0.26, -0.01], [0, 0, 0], 0.015);
+      for (let i = -2; i <= 2; i++) {
+        addOutlinedMesh(hairLowerGroup, new THREE.CylinderGeometry(0.052, 0.042, 0.56, 8), hMat, [i * 0.125, -0.02, -0.29], [0.08, 0, 0], 0.011);
+      }
+      addOutlinedMesh(hairLowerGroup, new THREE.CylinderGeometry(0.05, 0.04, 0.42, 8), hMat, [0.31, -0.02, 0.0], [0, 0, -0.08], 0.011);
+      addOutlinedMesh(hairLowerGroup, new THREE.CylinderGeometry(0.05, 0.04, 0.42, 8), hMat, [-0.31, -0.02, 0.0], [0, 0, 0.08], 0.011);
+    }
 
-  const capVisor = new THREE.Mesh(
-    createMappedRoundedBox(
-      0.58,
-      0.065,
-      0.22,
-      0.026,
-      ATLAS_SIZE,
-      ATLAS_SIZE,
-      uniformFaces(cell(2, 7)),
-    ),
-    mat,
-  );
-  capVisor.position.set(0, 0.19, 0.34);
-  addSmoothCartoonOutline(capVisor, 0.014);
+    syncHeadLayering();
+    if (isFirstPersonView) {
+      hairGroup.traverse((c) => c.layers.set(1));
+    }
+  };
 
-  const capBadge = new THREE.Mesh(
-    createMappedRoundedBox(
-      0.13,
-      0.13,
-      0.05,
-      0.018,
-      ATLAS_SIZE,
-      ATLAS_SIZE,
-      uniformFaces(cell(3, 7)),
-    ),
-    mat,
-  );
-  capBadge.position.set(0, 0.29, 0.33);
-  addSmoothCartoonOutline(capBadge, 0.01);
-  hatGroup.add(capCrown, capVisor, capBadge);
+  const rebuildHat = (hatId: HatId): void => {
+    currentHatId = hatId;
+    hatGroup.clear();
+    if (hatId === 'none') {
+      syncHeadLayering();
+      return;
+    }
 
-  hairGroup.visible = !isNpc;
-  hatGroup.visible = isNpc;
+    const spec = getHatOption(hatId);
+    const pMat = makeStyleMat(spec.primaryColor, 0.68, 0.1);
+    const sMat = makeStyleMat(spec.secondaryColor, 0.72, 0.1);
+    const aMat = makeStyleMat(
+      spec.accentColor,
+      hatId === 'coroa' ? 0.28 : 0.45,
+      hatId === 'coroa' ? 0.65 : 0.2,
+      hatId === 'visor_cyber' ? '#259eb0' : undefined,
+    );
+
+    if (hatId === 'bone_tatico') {
+      addOutlinedMesh(hatGroup, new RoundedBoxGeometry(0.68, 0.20, 0.64, 3, 0.05), pMat, [0, 0.27, -0.01], [0, 0, 0], 0.017);
+      addOutlinedMesh(hatGroup, new RoundedBoxGeometry(0.58, 0.06, 0.24, 2, 0.025), sMat, [0, 0.19, 0.35], [0.05, 0, 0], 0.013);
+      addOutlinedMesh(hatGroup, new RoundedBoxGeometry(0.14, 0.12, 0.05, 2, 0.018), aMat, [0, 0.29, 0.32], [0, 0, 0], 0.01);
+    } else if (hatId === 'capacete_bunker') {
+      addOutlinedMesh(hatGroup, new THREE.SphereGeometry(0.39, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), pMat, [0, 0.19, 0], [0, 0, 0], 0.017);
+      addOutlinedMesh(hatGroup, new THREE.CylinderGeometry(0.41, 0.43, 0.07, 16), sMat, [0, 0.20, 0], [0, 0, 0], 0.013);
+      addOutlinedMesh(hatGroup, new RoundedBoxGeometry(0.42, 0.09, 0.08, 2, 0.02), aMat, [0, 0.28, 0.34], [0, 0, 0], 0.011);
+    } else if (hatId === 'gorro') {
+      addOutlinedMesh(hatGroup, new THREE.SphereGeometry(0.36, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.6), pMat, [0, 0.20, -0.01], [0, 0, 0], 0.016);
+      addOutlinedMesh(hatGroup, new RoundedBoxGeometry(0.68, 0.11, 0.66, 3, 0.045), sMat, [0, 0.21, -0.01], [0, 0, 0], 0.014);
+      addOutlinedMesh(hatGroup, new THREE.SphereGeometry(0.095, 10, 10), aMat, [0, 0.56, -0.02], [0, 0, 0], 0.012);
+    } else if (hatId === 'cartola') {
+      addOutlinedMesh(hatGroup, new THREE.CylinderGeometry(0.46, 0.46, 0.05, 18), sMat, [0, 0.28, 0], [0, 0, 0], 0.014);
+      addOutlinedMesh(hatGroup, new THREE.CylinderGeometry(0.28, 0.26, 0.42, 16), pMat, [0, 0.50, 0], [0, 0, 0], 0.016);
+      addOutlinedMesh(hatGroup, new THREE.CylinderGeometry(0.275, 0.275, 0.08, 16), aMat, [0, 0.34, 0], [0, 0, 0], 0.01);
+    } else if (hatId === 'cowboy') {
+      addOutlinedMesh(hatGroup, new THREE.CylinderGeometry(0.54, 0.56, 0.05, 18), pMat, [0, 0.26, 0], [0.06, 0, 0], 0.014);
+      addOutlinedMesh(hatGroup, new RoundedBoxGeometry(0.44, 0.24, 0.48, 3, 0.06), pMat, [0, 0.37, -0.01], [0, 0, 0], 0.015);
+      addOutlinedMesh(hatGroup, new RoundedBoxGeometry(0.47, 0.06, 0.50, 2, 0.02), aMat, [0, 0.29, -0.01], [0, 0, 0], 0.01);
+    } else if (hatId === 'chef') {
+      addOutlinedMesh(hatGroup, new THREE.CylinderGeometry(0.32, 0.33, 0.16, 16), sMat, [0, 0.30, 0], [0, 0, 0], 0.014);
+      addOutlinedMesh(hatGroup, new THREE.SphereGeometry(0.26, 14, 12), pMat, [0, 0.48, 0], [0, 0, 0], 0.015);
+      addOutlinedMesh(hatGroup, new THREE.SphereGeometry(0.18, 12, 10), pMat, [-0.15, 0.46, 0.04], [0, 0, 0], 0.012);
+      addOutlinedMesh(hatGroup, new THREE.SphereGeometry(0.18, 12, 10), pMat, [0.15, 0.46, -0.04], [0, 0, 0], 0.012);
+      addOutlinedMesh(hatGroup, new THREE.CylinderGeometry(0.335, 0.335, 0.04, 16), aMat, [0, 0.24, 0], [0, 0, 0], 0.008);
+    } else if (hatId === 'boina') {
+      addOutlinedMesh(hatGroup, new THREE.CylinderGeometry(0.42, 0.34, 0.14, 16), pMat, [0.05, 0.32, -0.02], [0.08, 0, -0.22], 0.016);
+      addOutlinedMesh(hatGroup, new THREE.CylinderGeometry(0.03, 0.03, 0.08, 8), sMat, [0.08, 0.41, -0.02], [0, 0, -0.22], 0.008);
+      addOutlinedMesh(hatGroup, new THREE.SphereGeometry(0.055, 10, 8), aMat, [-0.18, 0.30, 0.28], [0, 0, 0], 0.009);
+    } else if (hatId === 'coroa') {
+      addOutlinedMesh(hatGroup, new THREE.CylinderGeometry(0.31, 0.29, 0.14, 12), pMat, [0, 0.36, 0], [0, 0, 0], 0.014);
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * Math.PI * 2;
+        addOutlinedMesh(hatGroup, new THREE.ConeGeometry(0.075, 0.16, 4), pMat, [Math.sin(ang) * 0.26, 0.49, Math.cos(ang) * 0.26], [0, ang, 0], 0.01);
+      }
+      addOutlinedMesh(hatGroup, new THREE.OctahedronGeometry(0.065), aMat, [0, 0.37, 0.31], [0, 0, 0], 0.008);
+    } else if (hatId === 'visor_cyber') {
+      addOutlinedMesh(hatGroup, new RoundedBoxGeometry(0.68, 0.10, 0.64, 2, 0.03), pMat, [0, 0.14, 0], [0, 0, 0], 0.013);
+      addOutlinedMesh(hatGroup, new RoundedBoxGeometry(0.58, 0.16, 0.10, 2, 0.03), aMat, [0, 0.08, 0.33], [0, 0, 0], 0.012);
+      addOutlinedMesh(hatGroup, new THREE.CylinderGeometry(0.025, 0.025, 0.22, 8), sMat, [0.35, 0.24, 0.04], [0, 0, -0.15], 0.008);
+    } else if (hatId === 'palha') {
+      addOutlinedMesh(hatGroup, new THREE.CylinderGeometry(0.60, 0.64, 0.05, 20), pMat, [0, 0.26, 0], [0.03, 0, 0], 0.015);
+      addOutlinedMesh(hatGroup, new THREE.CylinderGeometry(0.30, 0.35, 0.20, 16), sMat, [0, 0.37, 0], [0, 0, 0], 0.015);
+      addOutlinedMesh(hatGroup, new THREE.CylinderGeometry(0.355, 0.36, 0.06, 16), aMat, [0, 0.30, 0], [0, 0, 0], 0.01);
+    }
+
+    syncHeadLayering();
+    if (isFirstPersonView) {
+      hatGroup.traverse((c) => c.layers.set(1));
+    }
+  };
 
   upperBody.add(headGroup);
 
-  // === BOLA 2: TRONCO + ROUPAS 3D EM PARTES (Jaqueta/Colete, Cinto, Fivela, Mochila) ===
+  // === BOLA 2: TRONCO + ROUPAS 3D MODULARES (10+ Jaquetas, Cinto, Mochila) ===
   const torso = new THREE.Mesh(
     createMappedRoundedBox(0.46, 0.5, 0.27, 0.05, ATLAS_SIZE, ATLAS_SIZE, rowFaces(1)),
     mat,
@@ -298,165 +443,38 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
   addSmoothCartoonOutline(torso, 0.018);
   upperBody.add(torso);
 
-  const jacketParts: THREE.Object3D[] = [];
+  const jacketTorsoGroup = new THREE.Group();
+  upperBody.add(jacketTorsoGroup);
+  const jacketParts: THREE.Object3D[] = [jacketTorsoGroup];
   const fpHiddenBackParts: THREE.Object3D[] = [];
 
-  if (isNpc) {
-    // Colete/Jaqueta tática 3D em tecido uniforme (5,7) sobre a camisa azul base
-    const vest3D = new THREE.Mesh(
-      createMappedRoundedBox(0.51, 0.36, 0.32, 0.04, ATLAS_SIZE, ATLAS_SIZE, uniformFaces(cell(5, 7))),
-      mat,
-    );
-    vest3D.position.set(0, 0.82 - 0.54, 0);
-    addSmoothCartoonOutline(vest3D, 0.016);
-
-    const belt3D = new THREE.Mesh(
-      createMappedRoundedBox(0.5, 0.09, 0.31, 0.025, ATLAS_SIZE, ATLAS_SIZE, uniformFaces(cell(5, 1))),
-      mat,
-    );
-    belt3D.position.set(0, 0.59 - 0.54, 0);
-    addSmoothCartoonOutline(belt3D, 0.013);
-
-    const badge3D = new THREE.Mesh(
-      createMappedRoundedBox(0.08, 0.09, 0.04, 0.015, ATLAS_SIZE, ATLAS_SIZE, uniformFaces(cell(3, 7))),
-      mat,
-    );
-    badge3D.position.set(0.13, 0.88 - 0.54, 0.16);
-    upperBody.add(vest3D, belt3D, badge3D);
-  } else if (!isCivilian) {
-    // Jaqueta vermelha 3D maior que a regata (cobre ombros, laterais e desce até o cinto)
-    const jacketLeft = new THREE.Mesh(
-      createMappedRoundedBox(0.19, 0.52, 0.085, 0.03, ATLAS_SIZE, ATLAS_SIZE, uniformFaces(cell(5, 7))),
-      mat,
-    );
-    jacketLeft.position.set(0.17, 0.8 - 0.54, 0.135);
-    addSmoothCartoonOutline(jacketLeft, 0.014);
-
-    const jacketRight = new THREE.Mesh(
-      createMappedRoundedBox(0.19, 0.52, 0.085, 0.03, ATLAS_SIZE, ATLAS_SIZE, uniformFaces(cell(5, 7))),
-      mat,
-    );
-    jacketRight.position.set(-0.17, 0.8 - 0.54, 0.135);
-    addSmoothCartoonOutline(jacketRight, 0.014);
-
-    const jacketBack = new THREE.Mesh(
-      createMappedRoundedBox(0.54, 0.52, 0.08, 0.03, ATLAS_SIZE, ATLAS_SIZE, uniformFaces(cell(5, 7))),
-      mat,
-    );
-    jacketBack.position.set(0, 0.8 - 0.54, -0.14);
-    addSmoothCartoonOutline(jacketBack, 0.014);
-
-    // Painéis laterais da jaqueta fechando os lados (+X e -X) sem vãos
-    const jacketSideLeft = new THREE.Mesh(
-      createMappedRoundedBox(0.065, 0.52, 0.29, 0.025, ATLAS_SIZE, ATLAS_SIZE, uniformFaces(cell(5, 7))),
-      mat,
-    );
-    jacketSideLeft.position.set(0.24, 0.8 - 0.54, 0);
-    addSmoothCartoonOutline(jacketSideLeft, 0.014);
-
-    const jacketSideRight = new THREE.Mesh(
-      createMappedRoundedBox(0.065, 0.52, 0.29, 0.025, ATLAS_SIZE, ATLAS_SIZE, uniformFaces(cell(5, 7))),
-      mat,
-    );
-    jacketSideRight.position.set(-0.24, 0.8 - 0.54, 0);
-    addSmoothCartoonOutline(jacketSideRight, 0.014);
-
-    jacketParts.push(jacketLeft, jacketRight, jacketBack, jacketSideLeft, jacketSideRight);
-    fpHiddenBackParts.push(jacketBack);
-
-    // Cinto 3D + fivela prateada 3D
-    const belt3D = new THREE.Mesh(
-      createMappedRoundedBox(0.5, 0.09, 0.31, 0.025, ATLAS_SIZE, ATLAS_SIZE, uniformFaces(cell(4, 7))),
-      mat,
-    );
-    belt3D.position.set(0, 0.59 - 0.54, 0);
-    addSmoothCartoonOutline(belt3D, 0.013);
-
-    const buckle3D = new THREE.Mesh(
-      createMappedRoundedBox(0.1, 0.08, 0.04, 0.015, ATLAS_SIZE, ATLAS_SIZE, uniformFaces(cell(3, 7))),
-      mat,
-    );
-    buckle3D.position.set(0, 0.59 - 0.54, 0.16);
-
-    // Mochila cáqui-oliva com bolso externo saliente
-    const backpack = new THREE.Mesh(
-      createMappedRoundedBox(0.4, 0.44, 0.19, 0.045, ATLAS_SIZE, ATLAS_SIZE, rowFaces(6)),
-      mat,
-    );
-    backpack.position.set(0, 0.83 - 0.54, -0.23);
-    addSmoothCartoonOutline(backpack, 0.018);
-
-    const packPocket = new THREE.Mesh(
-      createMappedRoundedBox(0.31, 0.22, 0.07, 0.03, ATLAS_SIZE, ATLAS_SIZE, rowFaces(6)),
-      mat,
-    );
-    packPocket.position.set(0, 0.74 - 0.54, -0.34);
-    addSmoothCartoonOutline(packPocket, 0.014);
-
-    // Pochetes laterais do cinto
-    const pouchGeo = createMappedRoundedBox(
-      0.11,
-      0.14,
-      0.13,
-      0.03,
-      ATLAS_SIZE,
-      ATLAS_SIZE,
-      uniformFaces(cell(4, 7)),
-    );
-    const leftPouch = new THREE.Mesh(pouchGeo, mat);
-    leftPouch.position.set(0.26, 0.6 - 0.54, 0.04);
-    addSmoothCartoonOutline(leftPouch, 0.013);
-
-    const rightPouch = new THREE.Mesh(pouchGeo, mat);
-    rightPouch.position.set(-0.26, 0.6 - 0.54, 0.04);
-    addSmoothCartoonOutline(rightPouch, 0.013);
-
-    upperBody.add(
-      jacketLeft,
-      jacketRight,
-      jacketBack,
-      jacketSideLeft,
-      jacketSideRight,
-      belt3D,
-      buckle3D,
-      backpack,
-      packPocket,
-      leftPouch,
-      rightPouch,
-    );
-    fpHiddenBackParts.push(backpack, packPocket);
-  }
-
-  // === BRAÇOS EM PARTES (Manga 3D + Antebraço/Luva 3D) ===
-  const leftArm = new THREE.Group();
-  leftArm.position.set(0.30, 0.99 - 0.54, 0);
+  // Cinto e acessórios base da variante
   if (!isCivilian) {
-    const leftSleeve3D = new THREE.Mesh(
-      createMappedRoundedBox(
-        0.215,
-        0.27,
-        0.215,
-        0.045,
-        ATLAS_SIZE,
-        ATLAS_SIZE,
-        uniformFaces(cell(5, 7)),
-      ),
+    const belt3D = new THREE.Mesh(
+      createMappedRoundedBox(0.5, 0.09, 0.31, 0.025, ATLAS_SIZE, ATLAS_SIZE, uniformFaces(cell(isNpc ? 5 : 4, isNpc ? 1 : 7))),
       mat,
     );
-    leftSleeve3D.position.y = -0.11;
-    addSmoothCartoonOutline(leftSleeve3D, 0.014);
-    leftArm.add(leftSleeve3D);
+    belt3D.position.set(0, 0.59 - 0.54, 0);
+    addSmoothCartoonOutline(belt3D, 0.013);
+    upperBody.add(belt3D);
+
     if (!isNpc) {
-      const leftCuff3D = new THREE.Mesh(
-        createMappedRoundedBox(0.185, 0.06, 0.185, 0.02, ATLAS_SIZE, ATLAS_SIZE, uniformFaces(cell(5, 1))),
+      const buckle3D = new THREE.Mesh(
+        createMappedRoundedBox(0.1, 0.08, 0.04, 0.015, ATLAS_SIZE, ATLAS_SIZE, uniformFaces(cell(3, 7))),
         mat,
       );
-      leftCuff3D.position.y = -0.25;
-      addSmoothCartoonOutline(leftCuff3D, 0.012);
-      leftArm.add(leftCuff3D);
-      jacketParts.push(leftSleeve3D, leftCuff3D);
+      buckle3D.position.set(0, 0.59 - 0.54, 0.16);
+      upperBody.add(buckle3D);
     }
   }
+
+  // === BRAÇOS EM PARTES (Manga 3D modular + Antebraço/Luva 3D) ===
+  const leftArm = new THREE.Group();
+  leftArm.position.set(0.30, 0.99 - 0.54, 0);
+  const leftSleeveGroup = new THREE.Group();
+  leftArm.add(leftSleeveGroup);
+  jacketParts.push(leftSleeveGroup);
+
   const leftArmMesh = new THREE.Mesh(
     createMappedRoundedBox(0.16, 0.44, 0.16, 0.045, ATLAS_SIZE, ATLAS_SIZE, rowFaces(3)),
     mat,
@@ -468,33 +486,10 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
 
   const rightArm = new THREE.Group();
   rightArm.position.set(-0.30, 0.99 - 0.54, 0);
-  if (!isCivilian) {
-    const rightSleeve3D = new THREE.Mesh(
-      createMappedRoundedBox(
-        0.215,
-        0.27,
-        0.215,
-        0.045,
-        ATLAS_SIZE,
-        ATLAS_SIZE,
-        uniformFaces(cell(5, 7)),
-      ),
-      mat,
-    );
-    rightSleeve3D.position.y = -0.11;
-    addSmoothCartoonOutline(rightSleeve3D, 0.014);
-    rightArm.add(rightSleeve3D);
-    if (!isNpc) {
-      const rightCuff3D = new THREE.Mesh(
-        createMappedRoundedBox(0.185, 0.06, 0.185, 0.02, ATLAS_SIZE, ATLAS_SIZE, uniformFaces(cell(5, 1))),
-        mat,
-      );
-      rightCuff3D.position.y = -0.25;
-      addSmoothCartoonOutline(rightCuff3D, 0.012);
-      rightArm.add(rightCuff3D);
-      jacketParts.push(rightSleeve3D, rightCuff3D);
-    }
-  }
+  const rightSleeveGroup = new THREE.Group();
+  rightArm.add(rightSleeveGroup);
+  jacketParts.push(rightSleeveGroup);
+
   const rightArmMesh = new THREE.Mesh(
     createMappedRoundedBox(0.16, 0.44, 0.16, 0.045, ATLAS_SIZE, ATLAS_SIZE, rowFaces(2)),
     mat,
@@ -502,6 +497,125 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
   rightArmMesh.position.y = -0.2;
   addSmoothCartoonOutline(rightArmMesh, 0.014);
   rightArm.add(rightArmMesh);
+
+  const rebuildJacket = (jacketId: JacketId): void => {
+    currentJacketId = jacketId;
+    jacketTorsoGroup.clear();
+    leftSleeveGroup.clear();
+    rightSleeveGroup.clear();
+    fpHiddenBackParts.length = 0;
+
+    if (jacketId === 'none') {
+      jacketTorsoGroup.visible = false;
+      leftSleeveGroup.visible = false;
+      rightSleeveGroup.visible = false;
+      return;
+    }
+
+    jacketTorsoGroup.visible = true;
+    leftSleeveGroup.visible = true;
+    rightSleeveGroup.visible = true;
+
+    const spec = getJacketOption(jacketId);
+    const pMat = makeStyleMat(spec.primaryColor, 0.72, 0.08);
+    const sMat = makeStyleMat(spec.secondaryColor, 0.78, 0.08);
+    const tMat = makeStyleMat(spec.trimColor, 0.48, 0.2, spec.emissive);
+
+    const addSleeves = (length = 0.27, withCuff = true): void => {
+      for (const group of [leftSleeveGroup, rightSleeveGroup]) {
+        addOutlinedMesh(group, new RoundedBoxGeometry(0.215, length, 0.215, 2, 0.042), pMat, [0, -length * 0.42, 0], [0, 0, 0], 0.013);
+        if (withCuff) {
+          addOutlinedMesh(group, new RoundedBoxGeometry(0.19, 0.06, 0.19, 2, 0.02), tMat, [0, -length * 0.88, 0], [0, 0, 0], 0.011);
+        }
+      }
+    };
+
+    const addOpenFrontShell = (coatHeight = 0.52, yCenter = 0.26): void => {
+      addOutlinedMesh(jacketTorsoGroup, new RoundedBoxGeometry(0.19, coatHeight, 0.085, 2, 0.03), pMat, [0.165, yCenter, 0.135], [0, 0, 0], 0.013);
+      addOutlinedMesh(jacketTorsoGroup, new RoundedBoxGeometry(0.19, coatHeight, 0.085, 2, 0.03), pMat, [-0.165, yCenter, 0.135], [0, 0, 0], 0.013);
+      const back = addOutlinedMesh(jacketTorsoGroup, new RoundedBoxGeometry(0.54, coatHeight, 0.08, 2, 0.03), pMat, [0, yCenter, -0.14], [0, 0, 0], 0.013);
+      addOutlinedMesh(jacketTorsoGroup, new RoundedBoxGeometry(0.065, coatHeight, 0.29, 2, 0.025), pMat, [0.24, yCenter, 0], [0, 0, 0], 0.013);
+      addOutlinedMesh(jacketTorsoGroup, new RoundedBoxGeometry(0.065, coatHeight, 0.29, 2, 0.025), pMat, [-0.24, yCenter, 0], [0, 0, 0], 0.013);
+      fpHiddenBackParts.push(back);
+    };
+
+    if (jacketId === 'vermelha_sobrevivente') {
+      addOpenFrontShell(0.52, 0.26);
+      addOutlinedMesh(jacketTorsoGroup, new RoundedBoxGeometry(0.42, 0.09, 0.26, 2, 0.03), sMat, [0, 0.52, -0.02], [0, 0, 0], 0.012);
+      const pack = addOutlinedMesh(jacketTorsoGroup, new RoundedBoxGeometry(0.36, 0.38, 0.17, 2, 0.04), sMat, [0, 0.28, -0.23], [0, 0, 0], 0.015);
+      const pocket = addOutlinedMesh(jacketTorsoGroup, new RoundedBoxGeometry(0.28, 0.18, 0.07, 2, 0.025), tMat, [0, 0.20, -0.32], [0, 0, 0], 0.012);
+      fpHiddenBackParts.push(pack, pocket);
+      addSleeves(0.27, true);
+    } else if (jacketId === 'colete_tatico') {
+      const vest = addOutlinedMesh(jacketTorsoGroup, new RoundedBoxGeometry(0.52, 0.40, 0.33, 2, 0.04), pMat, [0, 0.28, 0], [0, 0, 0], 0.015);
+      addOutlinedMesh(jacketTorsoGroup, new RoundedBoxGeometry(0.14, 0.12, 0.05, 2, 0.015), sMat, [-0.14, 0.18, 0.18], [0, 0, 0], 0.01);
+      addOutlinedMesh(jacketTorsoGroup, new RoundedBoxGeometry(0.14, 0.12, 0.05, 2, 0.015), sMat, [0.14, 0.18, 0.18], [0, 0, 0], 0.01);
+      addOutlinedMesh(jacketTorsoGroup, new RoundedBoxGeometry(0.09, 0.09, 0.04, 2, 0.015), tMat, [0.14, 0.36, 0.175], [0, 0, 0], 0.009);
+      fpHiddenBackParts.push(vest);
+      addSleeves(0.22, false);
+    } else if (jacketId === 'jaleco_medico') {
+      addOpenFrontShell(0.62, 0.21);
+      addOutlinedMesh(jacketTorsoGroup, new RoundedBoxGeometry(0.10, 0.11, 0.04, 2, 0.012), tMat, [0.16, 0.34, 0.185], [0, 0, 0], 0.009);
+      addOutlinedMesh(jacketTorsoGroup, new RoundedBoxGeometry(0.14, 0.10, 0.03, 2, 0.01), sMat, [-0.16, 0.10, 0.185], [0, 0, 0], 0.008);
+      addSleeves(0.32, true);
+    } else if (jacketId === 'couro_motociclista') {
+      addOpenFrontShell(0.50, 0.27);
+      addOutlinedMesh(jacketTorsoGroup, new RoundedBoxGeometry(0.13, 0.20, 0.04, 2, 0.015), sMat, [0.14, 0.42, 0.18], [0, 0, -0.25], 0.01);
+      addOutlinedMesh(jacketTorsoGroup, new RoundedBoxGeometry(0.13, 0.20, 0.04, 2, 0.015), sMat, [-0.14, 0.42, 0.18], [0, 0, 0.25], 0.01);
+      addOutlinedMesh(jacketTorsoGroup, new RoundedBoxGeometry(0.035, 0.36, 0.03, 1, 0.008), tMat, [-0.07, 0.25, 0.185], [0, 0, 0], 0.006);
+      addSleeves(0.30, true);
+    } else if (jacketId === 'bomber_oliva') {
+      const body = addOutlinedMesh(jacketTorsoGroup, new RoundedBoxGeometry(0.54, 0.48, 0.34, 3, 0.055), pMat, [0, 0.27, 0], [0, 0, 0], 0.015);
+      addOutlinedMesh(jacketTorsoGroup, new RoundedBoxGeometry(0.51, 0.07, 0.32, 2, 0.02), sMat, [0, 0.04, 0], [0, 0, 0], 0.011);
+      addOutlinedMesh(jacketTorsoGroup, new RoundedBoxGeometry(0.12, 0.08, 0.04, 2, 0.012), tMat, [-0.15, 0.36, 0.18], [0, 0, 0], 0.009);
+      fpHiddenBackParts.push(body);
+      addSleeves(0.28, true);
+    } else if (jacketId === 'parka_neve') {
+      const body = addOutlinedMesh(jacketTorsoGroup, new RoundedBoxGeometry(0.57, 0.56, 0.36, 3, 0.065), pMat, [0, 0.24, 0], [0, 0, 0], 0.016);
+      addOutlinedMesh(jacketTorsoGroup, new RoundedBoxGeometry(0.52, 0.12, 0.34, 3, 0.05), tMat, [0, 0.51, -0.02], [0, 0, 0], 0.013);
+      addOutlinedMesh(jacketTorsoGroup, new RoundedBoxGeometry(0.07, 0.48, 0.04, 2, 0.015), sMat, [0, 0.24, 0.185], [0, 0, 0], 0.009);
+      fpHiddenBackParts.push(body);
+      addSleeves(0.31, true);
+    } else if (jacketId === 'blazer_executivo') {
+      addOpenFrontShell(0.54, 0.25);
+      addOutlinedMesh(jacketTorsoGroup, new RoundedBoxGeometry(0.07, 0.26, 0.03, 1, 0.01), tMat, [0, 0.31, 0.155], [0, 0, 0], 0.008);
+      addOutlinedMesh(jacketTorsoGroup, new RoundedBoxGeometry(0.11, 0.22, 0.035, 2, 0.012), sMat, [0.11, 0.40, 0.18], [0, 0, -0.18], 0.009);
+      addOutlinedMesh(jacketTorsoGroup, new RoundedBoxGeometry(0.11, 0.22, 0.035, 2, 0.012), sMat, [-0.11, 0.40, 0.18], [0, 0, 0.18], 0.009);
+      addSleeves(0.30, true);
+    } else if (jacketId === 'avental_chef') {
+      const coat = addOutlinedMesh(jacketTorsoGroup, new RoundedBoxGeometry(0.52, 0.50, 0.32, 3, 0.045), pMat, [0, 0.26, 0], [0, 0, 0], 0.014);
+      addOutlinedMesh(jacketTorsoGroup, new RoundedBoxGeometry(0.46, 0.28, 0.05, 2, 0.02), sMat, [0, 0.06, 0.165], [0, 0, 0], 0.011);
+      for (const yBtn of [0.38, 0.28, 0.18]) {
+        addOutlinedMesh(jacketTorsoGroup, new THREE.SphereGeometry(0.024, 8, 6), tMat, [-0.08, yBtn, 0.175], [0, 0, 0], 0);
+        addOutlinedMesh(jacketTorsoGroup, new THREE.SphereGeometry(0.024, 8, 6), tMat, [0.08, yBtn, 0.175], [0, 0, 0], 0);
+      }
+      fpHiddenBackParts.push(coat);
+      addSleeves(0.24, false);
+    } else if (jacketId === 'neon_cyber') {
+      addOpenFrontShell(0.52, 0.26);
+      addOutlinedMesh(jacketTorsoGroup, new RoundedBoxGeometry(0.50, 0.14, 0.30, 2, 0.035), sMat, [0, 0.52, -0.02], [0, 0, 0], 0.013);
+      addOutlinedMesh(jacketTorsoGroup, new RoundedBoxGeometry(0.52, 0.04, 0.32, 2, 0.01), tMat, [0, 0.54, -0.02], [0, 0, 0], 0.008);
+      addOutlinedMesh(jacketTorsoGroup, new RoundedBoxGeometry(0.04, 0.42, 0.04, 1, 0.01), tMat, [0.19, 0.26, 0.185], [0, 0, 0], 0.007);
+      addOutlinedMesh(jacketTorsoGroup, new RoundedBoxGeometry(0.04, 0.42, 0.04, 1, 0.01), tMat, [-0.19, 0.26, 0.185], [0, 0, 0], 0.007);
+      addSleeves(0.29, true);
+    } else if (jacketId === 'capa_explorador') {
+      const poncho = addOutlinedMesh(jacketTorsoGroup, new THREE.CylinderGeometry(0.26, 0.44, 0.42, 12), pMat, [0, 0.30, 0], [0, 0, 0], 0.016);
+      addOutlinedMesh(jacketTorsoGroup, new THREE.CylinderGeometry(0.42, 0.45, 0.07, 12), tMat, [0, 0.11, 0], [0, 0, 0], 0.011);
+      addOutlinedMesh(jacketTorsoGroup, new RoundedBoxGeometry(0.46, 0.54, 0.06, 2, 0.025), sMat, [0, 0.24, -0.22], [0.16, 0, 0], 0.013);
+      fpHiddenBackParts.push(poncho);
+      addSleeves(0.18, false);
+    }
+
+    if (isFirstPersonView) {
+      for (const part of fpHiddenBackParts) {
+        part.traverse((c) => c.layers.set(1));
+      }
+    }
+  };
+
+  rebuildHair(currentHairId, currentHairColor);
+  rebuildHat(currentHatId);
+  rebuildJacket(currentJacketId);
 
   const handMount = new THREE.Group();
   handMount.position.set(0, -0.39, 0.08);
@@ -610,7 +724,6 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
 
   enableShadows(root);
 
-  let isFirstPersonView = false;
   const setBodyVisible = (visible: boolean): void => {
     isFirstPersonView = !visible;
     // Em 1ª pessoa oculta cabeça e mochila traseira (camada 1), mantendo braços, pernas e arma reais visíveis
@@ -627,20 +740,67 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
     }
   };
 
+  let lastNonNoneJacket: JacketId = currentJacketId !== 'none' ? currentJacketId : 'vermelha_sobrevivente';
+  let lastNonNoneHat: HatId = currentHatId !== 'none' ? currentHatId : 'bone_tatico';
+
+  const setJacketStyle = (jacketId: JacketId): void => {
+    if (jacketId !== 'none') lastNonNoneJacket = jacketId;
+    rebuildJacket(jacketId);
+  };
+
+  const setHatStyle = (hatId: HatId): void => {
+    if (hatId !== 'none') lastNonNoneHat = hatId;
+    rebuildHat(hatId);
+  };
+
+  const setHairStyle = (hairId: HairId, hairColor?: string): void => {
+    rebuildHair(hairId, hairColor ?? currentHairColor);
+  };
+
+  const setHairColor = (hex: string): void => {
+    rebuildHair(currentHairId, hex);
+  };
+
+  const setSkinPreset = (skinId: SkinId): void => {
+    const skin = getSkinOption(skinId);
+    const url = skin.variant === 'npc'
+      ? '/textures/npc_police.png'
+      : skin.variant === 'civilian'
+        ? '/textures/npc_man.png'
+        : '/textures/player_skin.png';
+    mat.map = loadArtTexture(url);
+    mat.color.set(skin.tint);
+    mat.metalness = skin.metalness ?? 0.05;
+    mat.roughness = skin.roughness ?? 0.72;
+    mat.needsUpdate = true;
+    faceSkinTint.set(skin.faceTint);
+  };
+
   const setJacketEquipped = (equipped: boolean): void => {
-    for (const part of jacketParts) {
-      part.visible = equipped;
+    if (equipped) {
+      if (currentJacketId === 'none') rebuildJacket(lastNonNoneJacket);
+      for (const part of jacketParts) part.visible = true;
+    } else {
+      for (const part of jacketParts) part.visible = false;
     }
   };
 
   const setHairEquipped = (equipped: boolean): void => {
-    hairGroup.visible = equipped;
-    if (equipped) hatGroup.visible = false;
+    hairGroup.visible = equipped && currentHairId !== 'careca';
+    if (equipped) {
+      currentHatId = 'none';
+      hatGroup.visible = false;
+      hairTopGroup.visible = true;
+    }
   };
 
   const setHatEquipped = (equipped: boolean): void => {
-    hatGroup.visible = equipped;
-    hairGroup.visible = !equipped;
+    if (equipped) {
+      if (currentHatId === 'none') rebuildHat(lastNonNoneHat);
+      else syncHeadLayering();
+    } else {
+      rebuildHat('none');
+    }
   };
 
   const setExpression = (expr: FaceExpression): void => {
@@ -657,6 +817,21 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
       eyeTint.set('#11131a');
     }
   };
+
+  const applyAppearance = (appearance: Partial<CharacterAppearance>): void => {
+    if (appearance.skinId) setSkinPreset(appearance.skinId);
+    if (appearance.hairId || appearance.hairColor) {
+      rebuildHair(appearance.hairId ?? currentHairId, appearance.hairColor ?? currentHairColor);
+    }
+    if (appearance.hatId) setHatStyle(appearance.hatId);
+    if (appearance.jacketId) setJacketStyle(appearance.jacketId);
+    if (appearance.expression) setExpression(appearance.expression);
+    if (appearance.eyeColor) setEyeColor(appearance.eyeColor);
+  };
+
+  if (options.appearance) {
+    applyAppearance(options.appearance);
+  }
 
   const triggerRecoil = (amount: number): void => {
     recoilOffset = Math.min(0.65, recoilOffset + amount * 2.2);
@@ -911,9 +1086,18 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
     setJacketEquipped,
     setHairEquipped,
     setHatEquipped,
+    setJacketStyle,
+    setHatStyle,
+    setHairStyle,
+    setHairColor,
+    setSkinPreset,
+    applyAppearance,
     setExpression,
     setEyeColor,
-    setSkinColor: (hex: string) => { mat.color.set(hex); },
+    setSkinColor: (hex: string) => {
+      mat.color.set(hex);
+      faceSkinTint.set(hex);
+    },
     setAiming,
     setAimPitch,
     setLookTwist,

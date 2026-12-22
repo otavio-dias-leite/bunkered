@@ -4,10 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#0d1013" />
-    <meta name="description" content="OTV-IA Game Engine — engine 3D para criação de projetos." />
+    <meta name="description" content="BUNKERED — Construa seu bunker 3D, personalize sobreviventes e gerencie sua equipe." />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./otv-icon.svg" type="image/svg+xml" />
-    <title>Otv IA Game Engine</title>
+    <title>BUNKERED</title>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%231e293b'/%3E%3Crect x='8' y='10' width='48' height='46' rx='8' fill='%23f0b890' stroke='%23141016' stroke-width='4'/%3E%3Cpath d='M6 22 Q20 6 36 12 Q52 6 58 22 L56 26 Q38 18 10 26 Z' fill='%23593625' stroke='%23141016' stroke-width='3'/%3E%3Crect x='15' y='28' width='12' height='14' rx='3' fill='%23ffffff' stroke='%23141016' stroke-width='2.5'/%3E%3Crect x='37' y='28' width='12' height='14' rx='3' fill='%23ffffff' stroke='%23141016' stroke-width='2.5'/%3E%3Ccircle cx='21' cy='35' r='4' fill='%2311131a'/%3E%3Ccircle cx='43' cy='35' r='4' fill='%2311131a'/%3E%3Cpath d='M23 47 Q32 54 41 47' fill='none' stroke='%239c5636' stroke-width='3.5' stroke-linecap='round'/%3E%3C/svg%3E" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -15,9 +15,9 @@
       href="https://fonts.googleapis.com/css2?family=Oxanium:wght@400;600;700;800&display=swap"
       rel="stylesheet"
     />
-    <script type="module" crossorigin src="./assets/index-DL6Ruj8F.js"></script>
-    <link rel="modulepreload" crossorigin href="./assets/three-DPJOrVDU.js">
-    <link rel="stylesheet" crossorigin href="./assets/index-DcHbaDif.css">
+    <script type="module" crossorigin src="./assets/index-Cr8Ehpnh.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/three-CIcim96I.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-CIW9E2pj.css">
   </head>
   <body>
     <div id="app">
@@ -41,11 +41,11 @@
           <div class="hud-actions">
             <div id="fps-badge" class="online-badge">60 FPS</div>
             <div id="online-badge" class="online-badge">MODO LOCAL</div>
-            <button id="btn-jacket" class="hud-btn" type="button">JAQUETA: ON [J]</button>
-            <button id="btn-hat" class="hud-btn" type="button">CHAPÉU: OFF [H]</button>
-            <button id="btn-camera" class="hud-btn" type="button">CÂMERA: 3ª PESSOA [V]</button>
-            <button id="btn-options" class="hud-btn" type="button">OPÇÕES [O]</button>
-            <button id="btn-menu" class="hud-btn" type="button">MENU [ESC]</button>
+            <button id="btn-camera" class="hud-btn" type="button">CÂMERA: 3ª PESSOA</button>
+            <button id="btn-inventory" class="hud-btn" type="button">INVENTÁRIO</button>
+            <button id="btn-switch-character" class="hud-btn" type="button">TROCAR PERSONAGEM</button>
+            <button id="btn-options" class="hud-btn" type="button">OPÇÕES</button>
+            <button id="btn-menu" class="hud-btn" type="button">MENU</button>
           </div>
         </div>
 
@@ -53,7 +53,7 @@
           <div class="options-card">
             <div class="options-head">
               <span id="opt-title">OPÇÕES GRÁFICAS</span>
-              <button id="btn-options-close" class="hud-btn" type="button">FECHAR [O]</button>
+              <button id="btn-options-close" class="hud-btn" type="button">FECHAR</button>
             </div>
             <label class="opt-row">
               <span id="opt-quality-lbl">Qualidade do Mundo:</span>
@@ -87,16 +87,32 @@
           </div>
         </div>
 
-        <div class="hud-bottom">
-          <div id="weapon-bar" class="weapon-bar">
-            <button class="weapon-slot" data-weapon="pistol" type="button">[1] PISTOLA</button>
-            <button class="weapon-slot active" data-weapon="emp_carbine" type="button">[2] CARABINA EMP</button>
-            <button class="weapon-slot" data-weapon="pulse_shotgun" type="button">[3] ESCOPETA</button>
-            <button class="weapon-slot" data-weapon="none" type="button">[4] SOCO</button>
+        <div id="inventory-modal" class="inventory-modal hidden" aria-hidden="true">
+          <div class="inventory-panel" role="dialog" aria-modal="true" aria-labelledby="inventory-title">
+            <div class="inventory-header">
+              <h2 id="inventory-title">INVENTÁRIO</h2>
+              <button id="btn-inventory-close" class="inventory-close" type="button" aria-label="Fechar inventário">×</button>
+            </div>
+            <div class="inventory-content">
+              <section class="inventory-equipment">
+                <div class="inventory-section-title">EQUIPAMENTO</div>
+                <button id="inventory-jacket" class="inventory-equipment-slot" type="button">
+                  <span>PEITORAL</span><strong>Jaqueta</strong><small id="inventory-jacket-state">EQUIPADA</small>
+                </button>
+                <button id="inventory-hat" class="inventory-equipment-slot" type="button">
+                  <span>CABEÇA</span><strong>Chapéu</strong><small id="inventory-hat-state">GUARDADO</small>
+                </button>
+              </section>
+              <section class="inventory-items">
+                <div class="inventory-section-title">ITENS</div>
+                <div id="inventory-grid" class="inventory-grid"></div>
+              </section>
+            </div>
+            <div class="inventory-footer">Selecione um item para equipar.</div>
           </div>
         </div>
       </div>
     </div>
-
+
   </body>
 </html>

@@ -1,4 +1,4 @@
-const CACHE = 'otv-ia-shell-v1';
+const CACHE = 'otv-ia-shell-v2';
 const BASE = self.registration.scope;
 const SHELL = [
   BASE,

@@ -12,6 +12,19 @@ import {
 } from './blockProgramming';
 import { Character, GameObject, Person, type AIMode, type WeaponSlotId } from '../core/GameObjects';
 import type { FaceExpression } from '../entities/createChibiCharacter';
+import {
+  HAIR_CATALOG,
+  HAIR_COLORS,
+  HAT_CATALOG,
+  JACKET_CATALOG,
+  MIND_CATALOG,
+  SKIN_CATALOG,
+  type HairId,
+  type HatId,
+  type JacketId,
+  type MindId,
+  type SkinId,
+} from '../entities/characterCatalog';
 import { importModelFile } from './modelImporter';
 import type { EngineProject } from './projectManager';
 import type { GizmoTool } from './viewportControls';
@@ -701,7 +714,7 @@ export function createEngineEditorUI(
       const skinSelect = document.createElement('select');
       skinSelect.style.cssText = 'width:100%;background:#0e1219;color:#f8fafc;border:1px solid #354054;border-radius:5px;padding:6px;';
       const skinOptions: Array<[string, string]> = character instanceof Person
-        ? [['#ffffff', 'Padrão'], ['#8b5a3c', 'Homem negro'], ['#e8c39e', 'Homem branco'], ['#bd875f', 'Homem pardo']]
+        ? SKIN_CATALOG.map((s) => [s.id, `${s.emoji} ${s.nome}`])
         : [['#ffffff', 'Padrão'], ['#b52b32', 'Bot vermelho'], ['#2878c7', 'Bot azul'], ['#303642', 'Bot preto']];
       for (const [value, label] of skinOptions) {
         const option = document.createElement('option');
@@ -709,11 +722,12 @@ export function createEngineEditorUI(
         option.textContent = label;
         skinSelect.appendChild(option);
       }
-      skinSelect.value = character instanceof Person && character.skinPreset.startsWith('#')
-        ? character.skinPreset : '#ffffff';
+      skinSelect.value = character instanceof Person
+        ? character.skinId
+        : (character.skinPreset.startsWith('#') ? character.skinPreset : '#ffffff');
       skinSelect.onchange = () => {
         if (character instanceof Person) {
-          character.setSkinColor(skinSelect.value);
+          character.setSkinId(skinSelect.value as SkinId);
         } else {
           character.skinPreset = skinSelect.value;
           character.root.traverse((part) => {
@@ -854,6 +868,34 @@ export function createEngineEditorUI(
         };
         mkChk(t('propJacket'), person.hasJacket, (v) => person.setJacket(v));
         mkChk(t('propHat'), person.hasHat, (v) => person.setHat(v));
+
+        const mkSelect = (
+          lbl: string,
+          opts: Array<[string, string]>,
+          val: string,
+          onChange: (v: string) => void,
+        ) => {
+          const r = document.createElement('div');
+          r.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;';
+          const s = document.createElement('select');
+          s.style.cssText = 'background:#0e1219;color:#fff;border:1px solid #354054;border-radius:3px;padding:3px 5px;font-size:11px;max-width:145px;';
+          for (const [v, txt] of opts) {
+            const o = document.createElement('option');
+            o.value = v;
+            o.textContent = txt;
+            s.appendChild(o);
+          }
+          s.value = val;
+          s.onchange = () => onChange(s.value);
+          r.append(document.createTextNode(lbl), s);
+          entSec.appendChild(r);
+        };
+
+        mkSelect('Mente', MIND_CATALOG.map((m) => [m.id, `${m.emoji} ${m.nome}`]), person.mindId, (v) => person.setMindId(v as MindId));
+        mkSelect('Jaqueta', JACKET_CATALOG.map((j) => [j.id, `${j.emoji} ${j.nome}`]), person.jacketId, (v) => person.setJacketStyle(v as JacketId));
+        mkSelect('Chapéu', HAT_CATALOG.map((h) => [h.id, `${h.emoji} ${h.nome}`]), person.hatId, (v) => person.setHatStyle(v as HatId));
+        mkSelect('Cabelo', HAIR_CATALOG.map((h) => [h.id, `${h.emoji} ${h.nome}`]), person.hairId, (v) => person.setHairStyle(v as HairId));
+        mkSelect('Cor Cabelo', HAIR_COLORS.map((c) => [c.hex, c.nome]), person.hairColor, (v) => person.setHairColor(v));
 
         const wRow = document.createElement('div');
         wRow.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;';

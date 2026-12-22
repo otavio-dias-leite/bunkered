@@ -137,7 +137,7 @@ export function createWorld(scene: THREE.Scene): WorldHandles {
   // Mundo em Chunks (8x8) com 10 camadas (y = -9..0/1) + Culling de Oclusão (renderiza apenas blocos visíveis!)
   const BLOCK = 0.60;
   const CHUNK_SIZE = 8;
-  const CHUNK_RADIUS = 2; // 5x5 chunks = 40x40 blocos
+  const CHUNK_RADIUS = 3; // 7x7 chunks = 56x56 blocos (33.6m x 33.6m)
   const FOUNDATION_GY = -9;
   const GRID_HALF = CHUNK_RADIUS * CHUNK_SIZE + CHUNK_SIZE / 2;
   const groundBlockGeo = new THREE.BoxGeometry(BLOCK, BLOCK, BLOCK);
@@ -186,7 +186,8 @@ export function createWorld(scene: THREE.Scene): WorldHandles {
   const cKey = (gx: number, gz: number): string => `${gx},${gz}`;
 
   const terrainHeight = (gx: number, gz: number): number => {
-    if (Math.abs(gx) < 6 && Math.abs(gz) < 6) return 0; // Área de spawn plana
+    // Platô plano amplo para montagem real do bunker sem desníveis ou blocos atravessando o piso
+    if (Math.abs(gx) <= 18 && gz >= -24 && gz <= 16) return 0;
     const h = Math.sin(gx * 0.22) * Math.cos(gz * 0.22) + Math.sin((gx + gz) * 0.14) * 0.6;
     return h > 0.65 ? 1 : h < -0.75 ? -1 : 0;
   };
