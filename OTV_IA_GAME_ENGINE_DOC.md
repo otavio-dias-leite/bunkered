@@ -55,4 +55,18 @@ GameObject (Objeto)
 - **Física de objetos (`src/physics/objectPhysics.ts`)**: todo objeto dinâmico (props `Prop3D`, NPCs e SpiderBots) usa o mesmo passo de física: gravidade, queda até a altura real do terreno, apoio sobre o topo de blocos e de outros objetos (empilhar) e empurrão para fora de paredes/degraus. Corpos parados e apoiados "dormem" (reavaliados a cada 8 frames). Blocos de construção (`ground_blk_*`) colocados pelo jogador continuam fixos na grade. Luzes pontuais não são corpos físicos.
 - **Câmera em Camadas (`src/camera/cameraController.ts`)**: 1ª e 3ª pessoa usam **apenas a câmera** (sem arma imaginária); em 1ª pessoa apenas a cabeça é movida para a camada 1, mantendo corpo, braços e arma reais visíveis.
 - **Mundo Contínuo (`src/world/wrapWorld.ts` & `planetCurvature.ts`)**: mapa contínuo `96m x 96m` com curvatura planetária no shader.
-- **Multiplayer LAN (`src/net/multiplayerClient.ts`)**: sincronização em tempo real via WebSocket (`/ws`).
+- **Multiplayer (`src/net/multiplayerClient.ts` e `src/net/firebaseDb.ts`)**: cliente baseado em Firebase Firestore. A conexão é iniciada na execução pelo Vite na porta `5173` e depende das variáveis `VITE_FIREBASE_API_KEY` e `VITE_FIREBASE_PROJECT_ID`; sem configuração, o jogo permanece local.
+
+---
+
+## 7. BUNKERED — Jogo de construção e gerenciamento
+**BUNKERED** é o jogo 3D desenvolvido sobre a OTV-IA Game Engine. Seu ciclo principal combina construção de abrigo, gerenciamento de sobreviventes e exploração de um mundo devastado.
+
+- **Construção em vários níveis** (`src/game/bunkerGrid.ts`, `src/game/bunkeredWorld.ts`): grade de construção, salas conectadas, elevadores e escadas, com suporte a até três níveis subterrâneos (`-1`, `-2` e `-3`).
+- **Biomas** (`src/game/bunkeredData.ts`, `src/game/bunkerTextures.ts`): deserto, praia, nave, vale e neve; o exterior devastado tem identidade visual própria.
+- **Equipe e personalização** (`src/game/bunkeredData.ts`, `src/entities/characterCatalog.ts`): sobreviventes com profissão, salário, preferência de sala, traços mentais e aparência personalizável.
+- **Economia e salas**: moedas, comida, energia e moral; dormitórios, cozinha, enfermaria, horta, segurança, tesouraria, gerador e laboratório.
+- **Ação** (`src/entities/weapons.ts` e `src/entities/projectileSystem.ts`): arsenal com pistola tática, carabina EMP e escopeta de pulso, além de personagens e inimigos 3D.
+- **Interface** (`src/game/bunkeredUI.ts`): fluxo de slots, criação de bunker, seleção de bioma, equipe, aparência e ferramentas de construção.
+
+Os recursos documentados refletem os sistemas presentes no código do projeto. O documento não pressupõe que todos estejam finalizados nem que exista uma campanha narrativa completa.
