@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-label="BUNKERED underground shelter cutaway art">
+<defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#294c59"/><stop offset="1" stop-color="#172b37"/></linearGradient><linearGradient id="soil" x2="0" y2="1"><stop stop-color="#735947"/><stop offset="1" stop-color="#302a2a"/></linearGradient><linearGradient id="room" x2="0" y2="1"><stop stop-color="#344b56"/><stop offset="1" stop-color="#182c38"/></linearGradient><linearGradient id="glow"><stop stop-color="#7ce2d3"/><stop offset="1" stop-color="#d5b06e"/></linearGradient></defs>
+<rect width="1600" height="900" fill="url(#sky)"/><path d="M0 390L180 280L330 340L520 230L700 360L850 270L1030 340L1210 250L1400 330L1600 240V900H0Z" fill="#1c303b"/><path d="M0 430Q260 390 450 430T900 425T1300 415T1600 430V900H0Z" fill="url(#soil)"/>
+<path d="M0 468H1600" stroke="#bd9869" stroke-width="8" opacity=".65"/><path d="M135 468V765H1465V468" fill="none" stroke="#d5ba8c" stroke-width="15" opacity=".5"/>
+<g stroke="#9ecbc4" stroke-width="5" fill="url(#room)"><rect x="200" y="520" width="330" height="210" rx="8"/><rect x="550" y="520" width="300" height="210" rx="8"/><rect x="870" y="520" width="300" height="210" rx="8"/><rect x="1190" y="520" width="210" height="210" rx="8"/></g>
+<g fill="#b9a17b" opacity=".8"><path d="M215 545H515V560H215Z"/><path d="M565 545H835V560H565Z"/><path d="M885 545H1155V560H885Z"/><path d="M1205 545H1385V560H1205Z"/></g>
+<g fill="#7bd6cc"><rect x="270" y="574" width="52" height="9" rx="4"/><rect x="625" y="574" width="52" height="9" rx="4"/><rect x="945" y="574" width="52" height="9" rx="4"/><rect x="1260" y="574" width="52" height="9" rx="4"/></g>
+<g fill="#263e49" stroke="#e0b16d" stroke-width="5"><rect x="248" y="620" width="95" height="64" rx="8"/><rect x="610" y="620" width="105" height="70" rx="7"/><rect x="925" y="615" width="140" height="78" rx="8"/><rect x="1240" y="622" width="110" height="66" rx="8"/></g>
+<g fill="#e2b36e"><circle cx="295" cy="605" r="12"/><circle cx="665" cy="605" r="12"/><circle cx="995" cy="603" r="12"/><circle cx="1300" cy="606" r="12"/></g>
+<path d="M800 430V518" stroke="#7ce2d3" stroke-width="13"/><path d="M770 430H830L800 385Z" fill="#d3aa6c"/><path d="M780 520L800 494L820 520" fill="none" stroke="#e0b16d" stroke-width="6"/>
+<g fill="none" stroke="url(#glow)" stroke-width="4" opacity=".75"><path d="M200 760H1400"/><path d="M200 775H1400"/><path d="M180 505V748M1420 505V748"/></g>
+<g fill="#d8e6dd" font-family="Arial,sans-serif" font-size="22" letter-spacing="5" opacity=".6"><text x="240" y="810">REST</text><text x="600" y="810">SUPPLY</text><text x="930" y="810">OPERATIONS</text><text x="1230" y="810">POWER</text></g>
+</svg>
