@@ -594,7 +594,7 @@ export function initBunkeredUI(callbacks: BunkeredCallbacks): BunkeredUIHandle {
     if (screen === 'menu') {
       const brand = document.createElement('div');
       brand.className = 'bk-brand';
-      brand.innerHTML = `<h1 class="bk-title">BUNKERED</h1>`;
+      brand.innerHTML = `<div class="bk-brand-lockup"><img class="bk-brand-mark" src="/assets/ui/bunker-insignia.svg" alt="" aria-hidden="true" /><h1 class="bk-title">BUNKERED</h1></div>`;
       panel.appendChild(brand);
 
       const grid = document.createElement('div');

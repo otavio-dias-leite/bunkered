@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240" role="img" aria-label="BUNKERED bunker insignia">
+<defs><linearGradient id="steel" x2="0" y2="1"><stop stop-color="#bce7e2"/><stop offset="1" stop-color="#477c82"/></linearGradient><linearGradient id="amber" x2="0" y2="1"><stop stop-color="#f2c477"/><stop offset="1" stop-color="#b8753f"/></linearGradient></defs>
+<path d="M120 8L212 58V160L120 230L28 160V58Z" fill="#0c1922" stroke="url(#steel)" stroke-width="7"/><path d="M120 24L197 66V151L120 210L43 151V66Z" fill="none" stroke="#5b9fa2" stroke-width="2" opacity=".7"/>
+<path d="M62 128V101L120 67L178 101V128" fill="none" stroke="url(#amber)" stroke-width="9" stroke-linejoin="round"/><path d="M76 127V177H164V127L120 101Z" fill="#294653" stroke="#9bd4cf" stroke-width="5"/>
+<path d="M101 177V137Q120 114 139 137V177" fill="#09141d" stroke="#e1b16c" stroke-width="4"/><path d="M120 139V176" stroke="#83c9c6" stroke-width="3"/><circle cx="145" cy="151" r="4" fill="#7de0d5"/>
+<path d="M46 91H59M181 91H194M120 38V51" stroke="#e4b976" stroke-width="4" stroke-linecap="round"/><path d="M56 190L74 201M184 190L166 201" stroke="#72b8b8" stroke-width="4" stroke-linecap="round"/>
+</svg>

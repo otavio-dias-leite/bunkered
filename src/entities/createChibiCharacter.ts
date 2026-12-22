@@ -106,10 +106,10 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
   const root = new THREE.Group();
 
   const atlasUrl = isNpc
-    ? '/textures/npc_police.png'
+    ? '/assets/skins/police-warden.svg'
     : isCivilian
-      ? '/textures/npc_man.png'
-      : '/textures/player_skin.png';
+      ? '/assets/skins/civilian-engineer.svg'
+      : '/assets/skins/player-survivor.svg';
   const atlasTex = loadArtTexture(atlasUrl);
   const mat = new THREE.MeshStandardMaterial({
     map: atlasTex,
@@ -764,10 +764,10 @@ export function createChibiCharacter(options: ChibiOptions): ChibiCharacter {
   const setSkinPreset = (skinId: SkinId): void => {
     const skin = getSkinOption(skinId);
     const url = skin.variant === 'npc'
-      ? '/textures/npc_police.png'
+      ? '/assets/skins/police-warden.svg'
       : skin.variant === 'civilian'
-        ? '/textures/npc_man.png'
-        : '/textures/player_skin.png';
+        ? '/assets/skins/civilian-engineer.svg'
+        : '/assets/skins/player-survivor.svg';
     mat.map = loadArtTexture(url);
     mat.color.set(skin.tint);
     mat.metalness = skin.metalness ?? 0.05;
