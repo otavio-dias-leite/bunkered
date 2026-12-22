@@ -970,3 +970,12 @@ body.bunkered-play #online-badge {
 @media (prefers-reduced-motion: reduce) {
   .bk-slot-card, .bk-biome-card, .bk-crew-card, .bk-btn { transition: none; }
 }
+
+
+/* Artwork and wordmark for the BUNKERED title screen. */
+.bk-brand-lockup { display:flex; align-items:center; gap:18px; min-width:0; }
+.bk-brand-mark { display:block; width:clamp(48px, 7vw, 76px); height:auto; flex:0 0 auto; filter:drop-shadow(0 0 18px rgba(100,211,210,.24)); }
+.bk-panel { position:relative; isolation:isolate; }
+.bk-panel::before { content:''; position:absolute; z-index:0; inset:0; border-radius:inherit; background:url('/assets/ui/bunker-cutaway.svg') center 42% / cover no-repeat; opacity:.075; pointer-events:none; }
+.bk-panel > * { position:relative; z-index:1; }
+@media (max-width:560px) { .bk-brand-lockup { gap:12px; } .bk-brand-mark { width:48px; } }
