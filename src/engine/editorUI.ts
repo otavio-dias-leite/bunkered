@@ -714,7 +714,7 @@ export function createEngineEditorUI(
       const skinSelect = document.createElement('select');
       skinSelect.style.cssText = 'width:100%;background:#0e1219;color:#f8fafc;border:1px solid #354054;border-radius:5px;padding:6px;';
       const skinOptions: Array<[string, string]> = character instanceof Person
-        ? SKIN_CATALOG.map((s) => [s.id, `${s.emoji} ${s.nome}`])
+        ? SKIN_CATALOG.map((s) => [s.id, s.nome])
         : [['#ffffff', 'Padrão'], ['#b52b32', 'Bot vermelho'], ['#2878c7', 'Bot azul'], ['#303642', 'Bot preto']];
       for (const [value, label] of skinOptions) {
         const option = document.createElement('option');
@@ -891,10 +891,10 @@ export function createEngineEditorUI(
           entSec.appendChild(r);
         };
 
-        mkSelect('Mente', MIND_CATALOG.map((m) => [m.id, `${m.emoji} ${m.nome}`]), person.mindId, (v) => person.setMindId(v as MindId));
-        mkSelect('Jaqueta', JACKET_CATALOG.map((j) => [j.id, `${j.emoji} ${j.nome}`]), person.jacketId, (v) => person.setJacketStyle(v as JacketId));
-        mkSelect('Chapéu', HAT_CATALOG.map((h) => [h.id, `${h.emoji} ${h.nome}`]), person.hatId, (v) => person.setHatStyle(v as HatId));
-        mkSelect('Cabelo', HAIR_CATALOG.map((h) => [h.id, `${h.emoji} ${h.nome}`]), person.hairId, (v) => person.setHairStyle(v as HairId));
+        mkSelect('Mente', MIND_CATALOG.map((m) => [m.id, m.nome]), person.mindId, (v) => person.setMindId(v as MindId));
+        mkSelect('Jaqueta', JACKET_CATALOG.map((j) => [j.id, j.nome]), person.jacketId, (v) => person.setJacketStyle(v as JacketId));
+        mkSelect('Chapéu', HAT_CATALOG.map((h) => [h.id, h.nome]), person.hatId, (v) => person.setHatStyle(v as HatId));
+        mkSelect('Cabelo', HAIR_CATALOG.map((h) => [h.id, h.nome]), person.hairId, (v) => person.setHairStyle(v as HairId));
         mkSelect('Cor Cabelo', HAIR_COLORS.map((c) => [c.hex, c.nome]), person.hairColor, (v) => person.setHairColor(v));
 
         const wRow = document.createElement('div');

@@ -8,7 +8,7 @@ export interface ColliderBody {
   radius: number;
   blocks: number; // altura em blocos (1..3+)
   mesh?: THREE.Object3D; // se informado, usa Box3 real do modelo 3D
-  boxBounds?: { minX: number; maxX: number; minZ: number; maxZ: number; topY: number };
+  boxBounds?: { minX: number; maxX: number; minZ: number; maxZ: number; topY: number; minY?: number };
   climbable?: boolean;
   isStatic?: boolean;
   /** Cache do Box3 do modelo, válido para um único frame (preenchido por findSupportY). */
@@ -58,6 +58,12 @@ export function resolvePlayerCollisions(
     let obsMaxZ = obs.position.z + obs.radius;
 
     if (obs.boxBounds) {
+      if (obs.boxBounds.minY !== undefined && playerPos.y + 1.65 <= obs.boxBounds.minY) {
+        continue;
+      }
+      if (playerPos.y > obs.boxBounds.topY + 0.35) {
+        continue;
+      }
       obsMinX = obs.boxBounds.minX;
       obsMaxX = obs.boxBounds.maxX;
       obsMinZ = obs.boxBounds.minZ;
